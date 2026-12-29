@@ -52,6 +52,7 @@ end
 
 local mobileScale = getMobileScale()
 local npcList = {} -- обновляется в фоне (см. раздел "ОБЩИЙ СПИСОК ЦЕЛЕЙ")
+local currentAimTarget = nil
 
 -- Диагностика аимбота и проверка камеры (используется в интерфейсе и в главном цикле)
 local aimDiag = { total = 0, inDistance = 0, inFov = 0, passed = 0, method = "-" }
@@ -88,26 +89,41 @@ local CONFIG = {
 	aimDistance = 1500,
 	aimPrediction = 0, -- 0..100
 
+	-- ТРИГГЕР БОТ
+	triggerEnabled = false,
+	triggerNpcs = true, -- стрелять и по ботам/NPC
+	triggerTeamCheck = false,
+	triggerVisible = false, -- стрелять только когда цель не за стеной
+	triggerMode = "auto", -- "auto" | "mouse" | "activate"
+	triggerFov = 60, -- радиус вокруг прицела в пикселях
+	triggerDistance = 700,
+	triggerCooldown = 110, -- мс между выстрелами
+
 	-- ESP
 	espEnabled = false,
+	espPlayers = true, -- показывать игроков
+	espNpcs = true, -- показывать ботов/NPC
 	espBoxes = true,
 	espNames = true,
 	espHealth = true,
 	espDistances = true,
 	espTracers = false,
+	espTracerFrom = "bottom", -- "bottom" | "center"
+	espColor = "purple", -- "purple" | "red" | "green" | "cyan" | "yellow" | "white" | "team"
+	espVisible = false, -- только видимые (без стен)
 	espIgnoreTeam = true,
-	espNpcs = true,
 	espDistance = 600,
 
 	-- ЧАМСЫ
 	chamsEnabled = false,
+	chamsPlayers = true,
+	chamsNpcs = true,
 	chamsColor = "purple", -- "purple" | "red" | "green" | "cyan" | "yellow" | "white" | "team"
 	chamsFill = 55, -- 0..100 (100 = плотная заливка)
 	chamsOutline = true,
 	chamsWalls = true, -- видно сквозь стены
 	chamsIgnoreTeam = true,
 	chamsSelf = false,
-	chamsNpcs = true,
 	chamsDistance = 800,
 
 	-- КЛАВИШИ
@@ -472,7 +488,7 @@ create("TextLabel", {
 	Position = UDim2.fromOffset(18, 24),
 	Size = UDim2.new(1, -240, 0, 14),
 	Font = Enum.Font.Gotham,
-	Text = "v5.0 • Roblox • AIM / ESP / CHAMS",
+	Text = "v6.0 • Roblox • AIM / TRIGGER / ESP / CHAMS",
 	TextSize = 9,
 	TextColor3 = COLORS.muted,
 	TextXAlignment = Enum.TextXAlignment.Left,
@@ -1048,7 +1064,7 @@ local chamsPage = newPage()
 addSection(aimPage, "ОСНОВНОЕ")
 addToggle(aimPage, "Аимбот", "aimbot", "AIM", true)
 addToggle(aimPage, "Аим всегда", "aimAlways", "AUTO", true)
-addToggle(aimPage, "Аим по NPC", "aimNpcs", "NPC", true)
+addToggle(aimPage, "Аим по ботам/NPC", "aimNpcs", "NPC", true)
 addToggle(aimPage, "Крутить тело", "aimRotate", "BODY", true)
 addSelector(aimPage, "Цель аима", "targetPart", {
 	{ value = "Head", text = "Голова" },
@@ -1071,6 +1087,20 @@ addSlider(aimPage, "Скорость аима", 2, 20, "aimSmoothness")
 addSlider(aimPage, "Дистанция", 50, 3000, "aimDistance")
 addSlider(aimPage, "Упреждение", 0, 100, "aimPrediction")
 
+addSection(aimPage, "ТРИГГЕР БОТ")
+addToggle(aimPage, "Триггер бот", "triggerEnabled", "TRIG", true)
+addToggle(aimPage, "Триггер по ботам/NPC", "triggerNpcs", "TNPC", true)
+addToggle(aimPage, "Триггер без союзников", "triggerTeamCheck", "TTEAM", true)
+addToggle(aimPage, "Триггер только видимых", "triggerVisible", "TVIS", true)
+addSelector(aimPage, "Способ выстрела", "triggerMode", {
+	{ value = "auto", text = "Авто (мышь / активация)" },
+	{ value = "mouse", text = "Мышь (executor)" },
+	{ value = "activate", text = "Активация инструмента" },
+})
+addSlider(aimPage, "FOV триггера", 10, 600, "triggerFov")
+addSlider(aimPage, "Дистанция триггера", 50, 2000, "triggerDistance")
+addSlider(aimPage, "Задержка (мс)", 40, 500, "triggerCooldown")
+
 addSection(aimPage, "МЕТОД И ДИАГНОСТИКА")
 addSelector(aimPage, "Метод аима", "aimMethod", {
 	{ value = "auto", text = "Авто" },
@@ -1081,15 +1111,17 @@ addSelector(aimPage, "Метод аима", "aimMethod", {
 addButton(aimPage, "Проверка камеры", "ЗАПУСТИТЬ", function()
 	cameraTestRequested = true
 end)
-aimDiagLabel = addInfoBox(aimPage, 78)
+aimDiagLabel = addInfoBox(aimPage, 104)
 finishPage(aimPage)
 
 -- ESP
-addHint(espPage, "ESP показывает ДРУГИХ игроков и NPC: бокс, имя, здоровье, дистанцию и трассеры. Включи «ESP» и выбери элементы.")
+addHint(espPage, "ESP показывает выбранные категории: игроков и/или ботов/NPC. Мёртвые тела, тряпки и «призраки» автоматически игнорируются. Выбери элементы и цвет.", 46)
 addSection(espPage, "ОСНОВНОЕ")
 addToggle(espPage, "ESP", "espEnabled", "ESP", true)
+addToggle(espPage, "Показывать игроков", "espPlayers", "PLR", true)
+addToggle(espPage, "Показывать ботов/NPC", "espNpcs", "BOT", true)
 addToggle(espPage, "ESP без союзников", "espIgnoreTeam", "ALLY", true)
-addToggle(espPage, "Показывать NPC", "espNpcs", "NPC", true)
+addToggle(espPage, "Только видимых", "espVisible", "VIS", true)
 
 addSection(espPage, "ЭЛЕМЕНТЫ")
 addToggle(espPage, "Боксы", "espBoxes", "BOX", true)
@@ -1098,12 +1130,27 @@ addToggle(espPage, "Здоровье", "espHealth", "HP", true)
 addToggle(espPage, "Дистанция", "espDistances", "DIST", true)
 addToggle(espPage, "Трассеры", "espTracers", "LINE", true)
 
+addSection(espPage, "ОФОРМЛЕНИЕ")
+addSelector(espPage, "Цвет ESP", "espColor", {
+	{ value = "purple", text = "Фиолетовый" },
+	{ value = "red", text = "Красный" },
+	{ value = "green", text = "Зелёный" },
+	{ value = "cyan", text = "Голубой" },
+	{ value = "yellow", text = "Жёлтый" },
+	{ value = "white", text = "Белый" },
+	{ value = "team", text = "Команда" },
+})
+addSelector(espPage, "Трассеры от", "espTracerFrom", {
+	{ value = "bottom", text = "Низа экрана" },
+	{ value = "center", text = "Центра" },
+})
+
 addSection(espPage, "ПАРАМЕТРЫ")
-addSlider(espPage, "Дистанция ESP", 50, 1000, "espDistance")
+addSlider(espPage, "Дистанция ESP", 50, 2000, "espDistance")
 finishPage(espPage)
 
 -- ЧАМСЫ
-addHint(chamsPage, "Чамы подсвечивают персонажей. Если ты один в игре — включи «Чамы на себя» или добавь NPC/друга.")
+addHint(chamsPage, "Чамы подсвечивают персонажей. Если ты один в игре — включи «Чамы на себя» или добавь NPC/друга. Мёртвые тела не подсвечиваются.")
 addSection(chamsPage, "ОСНОВНОЕ")
 addToggle(chamsPage, "Чамы", "chamsEnabled", "CHAMS", true)
 addSelector(chamsPage, "Цвет чамсов", "chamsColor", {
@@ -1123,18 +1170,20 @@ addToggle(chamsPage, "Сквозь стены", "chamsWalls", "WALL", true)
 
 addSection(chamsPage, "ФИЛЬТРЫ")
 addToggle(chamsPage, "Чамы на себя", "chamsSelf", "SELF", true)
+addToggle(chamsPage, "Чамы на игроков", "chamsPlayers", "CPLR", true)
+addToggle(chamsPage, "Чамы на ботов/NPC", "chamsNpcs", "CNPC", true)
 addToggle(chamsPage, "Чамы без союзников", "chamsIgnoreTeam", "CTEAM", true)
-addToggle(chamsPage, "Чамы на NPC", "chamsNpcs", "CNPC", true)
 addSlider(chamsPage, "Дистанция чамсов", 50, 1500, "chamsDistance")
 finishPage(chamsPage)
 
 -- ПОМОЩЬ
 local helpPage = newPage()
 addSection(helpPage, "КАК ПОЛЬЗОВАТЬСЯ")
-addHint(helpPage, "АИМБОТ: включи «Аимбот» во вкладке АИМ. Режим «Аим всегда» уже включён — наведение работает без удержания кнопок. «Аим по NPC» позволяет наводиться на NPC, если других игроков нет. FOV-круг показывает радиус поиска цели.", 58)
-addHint(helpPage, "ЕСЛИ АИМ НЕ РАБОТАЕТ: 1) посмотри «Диагностику» внизу вкладки АИМ — там видно, сколько целей и не сбрасывает ли игра камеру. 2) Нажми «Проверка камеры»: если камера не двигается — игра блокирует управление камерой, выбери метод «Мышь» (если доступен) или «Тело». 3) Увеличь FOV и дистанцию. 4) В пустом плейсе без игроков и NPC цели нет.", 70)
-addHint(helpPage, "МЕТОДЫ АИМА: «Авто» — камера, а если игра её сбрасывает, подключаются мышь (mousemoverel) и поворот тела. «Камера» — только CFrame камеры. «Мышь» — движение мыши (работает в executor'ах с mousemoverel). «Тело» — поворот персонажа к цели.", 58)
-addHint(helpPage, "ESP: показывает ДРУГИХ игроков и NPC — боксы, имена, здоровье, дистанцию, трассеры. Если ты один в игре, ESP ничего не покажет — это нормально.", 46)
+addHint(helpPage, "АИМБОТ: включи «Аимбот» во вкладке АИМ. Режим «Аим всегда» уже включён — наведение работает без удержания кнопок. «Аим по ботам/NPC» позволяет наводиться на NPC, если других игроков нет. FOV-круг показывает радиус поиска цели.", 58)
+addHint(helpPage, "ТРИГГЕР БОТ: включи «Триггер бот» — скрипт сам нажимает выстрел, когда цель в радиусе «FOV триггера» и на дистанции. «Способ выстрела»: Авто — мышь executor'а или активация инструмента; Мышь — только mouse1click; Активация — Tool:Activate (работает и в Studio). Задержка ограничивает частоту выстрелов.", 70)
+addHint(helpPage, "ЕСЛИ АИМ НЕ РАБОТАЕТ: 1) посмотри «Диагностику» внизу вкладки АИМ — там видно, сколько целей, сбрасывает ли игра камеру и срабатывает ли триггер. 2) Нажми «Проверка камеры»: если камера не двигается — игра блокирует управление камерой, выбери метод «Мышь» (если доступен). 3) Увеличь FOV и дистанцию. 4) В пустом плейсе без игроков и NPC цели нет.", 70)
+addHint(helpPage, "МЕТОДЫ АИМА: «Авто» — камера (приоритет Last), а если игра её сбрасывает, подключается мышь (mousemoverel). «Камера» — только CFrame камеры. «Мышь» — движение мыши (работает в executor'ах с mousemoverel). «Тело» — поворот персонажа к цели. Мёртвые тела, трупы, тряпки и отдельные куски тел игнорируются.", 70)
+addHint(helpPage, "ESP: показывает выбранные категории — игроков и/или ботов/NPC. Можно включить боксы, имена, здоровье, дистанцию, трассеры (от низа или центра), фильтр союзников, «только видимых», цвет и дистанцию.", 58)
 addHint(helpPage, "ЧАМСЫ: включи «Чамы» во вкладке ЧАМСЫ. Чтобы проверить в одиночной игре — включи «Чамы на себя». «Сквозь стены» — подсветка видна через препятствия.", 46)
 addHint(helpPage, "БИНДЫ: нажми «БИНД» в строке функции — появится круглая кнопка на экране. Перетаскивай её, короткий тап включает/выключает функцию. Квадратная фиолетовая кнопка «МЕНЮ» только открывает и скрывает меню.", 60)
 addHint(helpPage, "ТЕЛЕФОН: меню масштабируется автоматически, списки прокручиваются свайпом. Кнопка «МЕНЮ» остаётся на экране, даже когда меню скрыто.", 46)
@@ -1285,7 +1334,6 @@ create("TextLabel", {
 })
 
 -- Статус в шапке: цель аима, если аимбот включён, иначе наличие игроков/NPC
-local currentAimTarget = nil
 task.spawn(function()
 	while true do
 		if CONFIG.aimbot then
@@ -1340,21 +1388,194 @@ create("UIStroke", {
 })
 
 --------------------------------------------------------------------------------
--- ОБЩИЙ СПИСОК ЦЕЛЕЙ (ИГРОКИ + NPC) ДЛЯ ESP И ЧАМСОВ
+-- ОБЩИЙ СПИСОК ЦЕЛЕЙ (ИГРОКИ + БОТЫ/NPC) ДЛЯ ESP, ЧАМСОВ И АИМА
 --------------------------------------------------------------------------------
 
-task.spawn(function()
-	local function isNpcModel(obj)
-		if not obj:IsA("Model") then
-			return false
-		end
-		if obj == player.Character or Players:GetPlayerFromCharacter(obj) then
-			return false
-		end
-		local humanoid = obj:FindFirstChildOfClass("Humanoid")
-		return humanoid ~= nil and (obj:FindFirstChild("HumanoidRootPart") ~= nil or humanoid.RootPart ~= nil)
-	end
+-- Модели мёртвых тел/тряпок/«призраков», которые некоторые игры оставляют в Workspace.
+-- Их нельзя брать в цели: иначе аимбот «залипает» на трупе и не реагирует на живых.
+local DEAD_STRONG = {
+	"deadbody", "deadbodies", "deadplayer", "deadnpc", "deadmodel",
+	"corpse", "cadaver", "ragdoll", "ragdolled", "bodypart", "dismember",
+	"severed", "мертв", "труп",
+}
+local DEAD_EXACT = {
+	dead = true, body = true, corpse = true, ragdoll = true, ghost = true,
+	specter = true, spectre = true, remains = true, skeleton = true,
+	bodypart = true, bodyparts = true, torso = true, limb = true, arm = true,
+	leg = true, head = true, piece = true, chunk = true,
+}
+local DEAD_CONTAINER_STRONG = {
+	"deadbody", "deadbodies", "deadplayers", "deadnpcs", "corpse", "ragdoll", "graveyard",
+}
+local DEAD_CONTAINER_EXACT = {
+	dead = true, corpses = true, ragdolls = true, spectators = true, ghosts = true,
+	deadfolder = true, debris = true,
+}
 
+local deadTargets = {} -- [character] = os.clock() + 5 (чёрный список после смерти)
+
+local function normalizeName(name)
+	return tostring(name or ""):lower():gsub("[%s_%-]", "")
+end
+
+local function isDeadLikeName(name, isPlayer)
+	local n = normalizeName(name)
+	if DEAD_EXACT[n] then
+		return true
+	end
+	for _, part in ipairs(DEAD_STRONG) do
+		if string.find(n, part, 1, true) then
+			return true
+		end
+	end
+	if not isPlayer then
+		-- у NPC/ботов отсекаем «призраков» и обломки
+		for _, part in ipairs({ "ghost", "specter", "spectre", "phantom", "wraith" }) do
+			if string.find(n, part, 1, true) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+local function isDeadContainer(character)
+	local parent = character.Parent
+	while parent and parent ~= Workspace and parent ~= game do
+		local n = normalizeName(parent.Name)
+		if DEAD_CONTAINER_EXACT[n] then
+			return true
+		end
+		for _, part in ipairs(DEAD_CONTAINER_STRONG) do
+			if string.find(n, part, 1, true) then
+				return true
+			end
+		end
+		parent = parent.Parent
+	end
+	return false
+end
+
+local function markDead(character)
+	if character then
+		deadTargets[character] = os.clock() + 5
+		currentAimTarget = nil
+	end
+end
+
+local function isCharacterDead(character, humanoid, otherPlayer)
+	if not character or not character.Parent or not character:IsDescendantOf(Workspace) then
+		return true
+	end
+	local expires = deadTargets[character]
+	if expires then
+		if os.clock() < expires then
+			return true
+		end
+		deadTargets[character] = nil
+	end
+	if isDeadLikeName(character.Name, otherPlayer ~= nil) or isDeadContainer(character) then
+		return true
+	end
+	-- Некоторые игры помечают трупы атрибутами
+	for _, attr in ipairs({ "Dead", "IsDead" }) do
+		local ok, v = pcall(function()
+			return character:GetAttribute(attr)
+		end)
+		if ok and v == true then
+			return true
+		end
+	end
+	for _, attr in ipairs({ "Alive", "IsAlive" }) do
+		local ok, v = pcall(function()
+			return character:GetAttribute(attr)
+		end)
+		if ok and v == false then
+			return true
+		end
+	end
+	if humanoid then
+		if humanoid.Health <= 0 or humanoid.MaxHealth <= 0 then
+			return true
+		end
+		local ok, state = pcall(function()
+			return humanoid:GetState()
+		end)
+		if ok and state == Enum.HumanoidStateType.Dead then
+			return true
+		end
+	end
+	return false
+end
+
+local function getCharacterRoot(character, humanoid)
+	local root = character:FindFirstChild("HumanoidRootPart")
+		or (humanoid and humanoid.RootPart)
+		or character.PrimaryPart
+		or character:FindFirstChildWhichIsA("BasePart")
+	if root and root:IsA("BasePart") and root:IsDescendantOf(character) then
+		return root
+	end
+	return nil
+end
+
+local function hasHeadOrTorso(model)
+	local head = model:FindFirstChild("Head")
+	if head and head:IsA("BasePart") then
+		return true
+	end
+	for _, partName in ipairs({ "UpperTorso", "Torso", "LowerTorso" }) do
+		local part = model:FindFirstChild(partName)
+		if part and part:IsA("BasePart") then
+			return true
+		end
+	end
+	return false
+end
+
+local function isNpcModel(obj)
+	if not obj or not obj:IsA("Model") or not obj.Parent then
+		return false
+	end
+	if obj == player.Character or Players:GetPlayerFromCharacter(obj) then
+		return false
+	end
+	-- не часть другого персонажа/игрока
+	local parent = obj.Parent
+	while parent and parent ~= Workspace and parent ~= game do
+		if parent:IsA("Model") and (parent:FindFirstChildOfClass("Humanoid") or Players:GetPlayerFromCharacter(parent)) then
+			return false
+		end
+		parent = parent.Parent
+	end
+	local humanoid = obj:FindFirstChildOfClass("Humanoid")
+	if not humanoid or humanoid.Parent ~= obj then
+		return false
+	end
+	if isCharacterDead(obj, humanoid, nil) then
+		return false
+	end
+	if not getCharacterRoot(obj, humanoid) then
+		return false
+	end
+	-- настоящий персонаж имеет голову/торс и несколько частей; отдельные куски
+	-- тела и обломки — нет
+	if not hasHeadOrTorso(obj) then
+		return false
+	end
+	local basePartCount = 0
+	for _, desc in ipairs(obj:GetDescendants()) do
+		if desc:IsA("BasePart") then
+			basePartCount = basePartCount + 1
+			if basePartCount >= 3 then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+task.spawn(function()
 	local function scan(parent, depth, list)
 		if depth > 2 then
 			return
@@ -1364,8 +1585,20 @@ task.spawn(function()
 				table.insert(list, obj)
 			elseif obj:IsA("Folder") or (obj:IsA("Model") and obj:FindFirstChildWhichIsA("BasePart") == nil) then
 				-- NPC могут лежать внутри папок или моделей-групп;
-				-- обычные модели-декор (с деталями) не сканируем
-				scan(obj, depth + 1, list)
+				-- обычные модели-декор и контейнеры трупов не сканируем
+				local n = normalizeName(obj.Name)
+				local skip = DEAD_CONTAINER_EXACT[n]
+				if not skip then
+					for _, part in ipairs(DEAD_CONTAINER_STRONG) do
+						if string.find(n, part, 1, true) then
+							skip = true
+							break
+						end
+					end
+				end
+				if not skip then
+					scan(obj, depth + 1, list)
+				end
 			end
 		end
 	end
@@ -1376,32 +1609,63 @@ task.spawn(function()
 			if isNpcModel(obj) then
 				table.insert(list, obj)
 			elseif obj:IsA("Folder") or (obj:IsA("Model") and obj:FindFirstChildWhichIsA("BasePart") == nil) then
-				scan(obj, 1, list)
+				local n = normalizeName(obj.Name)
+				local skip = DEAD_CONTAINER_EXACT[n]
+				if not skip then
+					for _, part in ipairs(DEAD_CONTAINER_STRONG) do
+						if string.find(n, part, 1, true) then
+							skip = true
+							break
+						end
+					end
+				end
+				if not skip then
+					scan(obj, 1, list)
+				end
 			end
 		end
 		npcList = list
-		task.wait(1)
+		-- чистим старый чёрный список
+		local now = os.clock()
+		for character, expires in pairs(deadTargets) do
+			if now >= expires or not character.Parent then
+				deadTargets[character] = nil
+			end
+		end
+		task.wait(0.5)
 	end
 end)
 
-local function collectTargets(includeNpcs, ignoreTeam)
+local function collectTargets(includePlayers, includeNpcs, ignoreTeam)
 	local targets = {}
 	local seen = {}
 
 	local function addCharacter(character, otherPlayer)
-		if not character or seen[character] or character == player.Character then
+		if not character or not character.Parent or seen[character] or character == player.Character then
 			return
 		end
+		if otherPlayer and otherPlayer.Character ~= character then
+			return
+		end
+		if Players:GetPlayerFromCharacter(character) == nil and otherPlayer == nil then
+			-- для NPC дополнительная проверка на настоящий живой персонаж
+			if not isNpcModel(character) then
+				return
+			end
+		end
 		local humanoid = character:FindFirstChildOfClass("Humanoid")
-		if humanoid and humanoid.Health <= 0 then
+		if isCharacterDead(character, humanoid, otherPlayer) then
+			if humanoid or not otherPlayer then
+				markDead(character)
+			end
+			return
+		end
+		if not otherPlayer and not humanoid then
 			return
 		end
 		-- У некоторых игр персонажи без Humanoid или с нестандартными именами частей:
 		-- берём HumanoidRootPart / PrimaryPart / первую BasePart.
-		local root = character:FindFirstChild("HumanoidRootPart")
-			or (humanoid and humanoid.RootPart)
-			or character.PrimaryPart
-			or character:FindFirstChildWhichIsA("BasePart")
+		local root = getCharacterRoot(character, humanoid)
 		if not root then
 			return
 		end
@@ -1415,12 +1679,16 @@ local function collectTargets(includeNpcs, ignoreTeam)
 			root = root,
 			name = otherPlayer and otherPlayer.DisplayName or character.Name,
 			teamColor = otherPlayer and otherPlayer.TeamColor.Color or nil,
+			isPlayer = otherPlayer ~= nil,
+			player = otherPlayer,
 		})
 	end
 
-	for _, other in ipairs(Players:GetPlayers()) do
-		if other ~= player and other.Character then
-			addCharacter(other.Character, other)
+	if includePlayers then
+		for _, other in ipairs(Players:GetPlayers()) do
+			if other ~= player and other.Character then
+				addCharacter(other.Character, other)
+			end
 		end
 	end
 
@@ -1431,6 +1699,43 @@ local function collectTargets(includeNpcs, ignoreTeam)
 	end
 
 	return targets
+end
+
+local function isVisible(camPos, targetPart, targetCharacter)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+
+	local ignoreList = {}
+	if targetCharacter then
+		table.insert(ignoreList, targetCharacter)
+	end
+	if player.Character then
+		table.insert(ignoreList, player.Character)
+	end
+	params.FilterDescendantsInstances = ignoreList
+
+	-- Несколько лучей подряд: прозрачные/невидимые препятствия (стёкла,
+	-- невидимые стены, триггеры) не считаем укрытием и пропускаем их.
+	local origin = camPos
+	local destination = targetPart.Position
+	for _ = 1, 8 do
+		local result = Workspace:Raycast(origin, destination - origin, params)
+		if not result then
+			return true
+		end
+		if targetCharacter and result.Instance:IsDescendantOf(targetCharacter) then
+			return true
+		end
+		local hit = result.Instance
+		if hit:IsA("BasePart") and hit.Transparency >= 0.8 then
+			table.insert(ignoreList, hit)
+			-- RaycastParams копирует таблицу внутрь себя, поэтому назначаем заново
+			params.FilterDescendantsInstances = ignoreList
+		else
+			return false
+		end
+	end
+	return false
 end
 
 --------------------------------------------------------------------------------
@@ -1471,7 +1776,7 @@ local function newESPObject()
 		Visible = false,
 		ZIndex = 2,
 	})
-	create("UIStroke", {
+	local boxStroke = create("UIStroke", {
 		Parent = box,
 		Color = COLORS.accent,
 		Thickness = 1.4,
@@ -1538,6 +1843,7 @@ local function newESPObject()
 	return {
 		container = container,
 		box = box,
+		boxStroke = boxStroke,
 		healthBg = healthBg,
 		healthFill = healthFill,
 		nameLabel = nameLabel,
@@ -1553,14 +1859,24 @@ local function updateESP(cam)
 		local viewport = cam.ViewportSize
 		local camPos = cam.CFrame.Position
 		local bottomCenter = Vector2.new(viewport.X / 2, viewport.Y)
+		local centerPoint = Vector2.new(viewport.X / 2, viewport.Y / 2)
+		local tracerStart = CONFIG.espTracerFrom == "center" and centerPoint or bottomCenter
 
-		for _, target in ipairs(collectTargets(CONFIG.espNpcs, CONFIG.espIgnoreTeam)) do
+		for _, target in ipairs(collectTargets(CONFIG.espPlayers, CONFIG.espNpcs, CONFIG.espIgnoreTeam)) do
 			local character = target.character
 			local humanoid = target.humanoid
 			local root = target.root
 			local dist = (root.Position - camPos).Magnitude
 
-			if dist <= CONFIG.espDistance then
+			local espColor = COLORS.accent
+			if CONFIG.espColor == "team" then
+				espColor = target.teamColor or COLORS.accent
+			else
+				espColor = CHAMS_COLORS[CONFIG.espColor] or COLORS.accent
+			end
+
+			local visible = (not CONFIG.espVisible) or isVisible(camPos, root, character)
+			if dist <= CONFIG.espDistance and visible then
 				local cf, size = character:GetBoundingBox()
 				local corners = {
 					cf * Vector3.new(-size.X / 2, -size.Y / 2, 0),
@@ -1595,6 +1911,8 @@ local function updateESP(cam)
 					end
 					local obj = espPool[used]
 					obj.container.Visible = true
+					obj.boxStroke.Color = espColor
+					obj.tracer.BackgroundColor3 = espColor
 
 					local centerX = (minX + maxX) / 2
 
@@ -1606,8 +1924,8 @@ local function updateESP(cam)
 					end
 
 					-- Здоровье
-					obj.healthBg.Visible = CONFIG.espHealth
-					if CONFIG.espHealth then
+					obj.healthBg.Visible = CONFIG.espHealth and humanoid ~= nil
+					if obj.healthBg.Visible then
 						local frac = math.clamp(humanoid.Health / math.max(humanoid.MaxHealth, 1), 0, 1)
 						obj.healthBg.Position = UDim2.fromOffset(minX - 7, minY)
 						obj.healthBg.Size = UDim2.fromOffset(4, height)
@@ -1638,12 +1956,12 @@ local function updateESP(cam)
 					obj.tracer.Visible = CONFIG.espTracers
 					if CONFIG.espTracers then
 						local targetPoint = Vector2.new(centerX, maxY)
-						local delta = targetPoint - bottomCenter
+						local delta = targetPoint - tracerStart
 						local length = delta.Magnitude
 						if length > 1 then
 							obj.tracer.Position = UDim2.fromOffset(
-								(bottomCenter.X + targetPoint.X) / 2,
-								(bottomCenter.Y + targetPoint.Y) / 2
+								(tracerStart.X + targetPoint.X) / 2,
+								(tracerStart.Y + targetPoint.Y) / 2
 							)
 							obj.tracer.Size = UDim2.fromOffset(length, 2)
 							obj.tracer.Rotation = math.deg(math.atan2(delta.Y, delta.X))
@@ -1706,7 +2024,7 @@ local function updateChams(cam)
 			active[character] = true
 		end
 
-		for _, target in ipairs(collectTargets(CONFIG.chamsNpcs, CONFIG.chamsIgnoreTeam)) do
+		for _, target in ipairs(collectTargets(CONFIG.chamsPlayers, CONFIG.chamsNpcs, CONFIG.chamsIgnoreTeam)) do
 			if (target.root.Position - camPos).Magnitude <= CONFIG.chamsDistance then
 				showCharacter(target.character, getColor(target.teamColor))
 			end
@@ -1741,40 +2059,6 @@ local function isAimHeld()
 		return UserInputService:IsMouseButtonPressed(CONFIG.aimKey)
 	end
 	return UserInputService:IsKeyDown(CONFIG.aimKey)
-end
-
-local function isVisible(camPos, targetPart, targetCharacter)
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-
-	local ignoreList = { targetCharacter }
-	if player.Character then
-		table.insert(ignoreList, player.Character)
-	end
-	params.FilterDescendantsInstances = ignoreList
-
-	-- Несколько лучей подряд: прозрачные/невидимые препятствия (стёкла,
-	-- невидимые стены, триггеры) не считаем укрытием и пропускаем их.
-	local origin = camPos
-	local destination = targetPart.Position
-	for _ = 1, 8 do
-		local result = Workspace:Raycast(origin, destination - origin, params)
-		if not result then
-			return true
-		end
-		if result.Instance:IsDescendantOf(targetCharacter) then
-			return true
-		end
-		local hit = result.Instance
-		if hit:IsA("BasePart") and hit.Transparency >= 0.8 then
-			table.insert(ignoreList, hit)
-			-- RaycastParams копирует таблицу внутрь себя, поэтому назначаем заново
-			params.FilterDescendantsInstances = ignoreList
-		else
-			return false
-		end
-	end
-	return false
 end
 
 local function getAimPoint(part)
@@ -1826,6 +2110,56 @@ do
 	end
 end
 
+-- Функции выстрела из executor'а (Delta, ExLoader и др.)
+local fireMouseClickFn = nil
+local fireMousePressFn = nil
+local fireMouseReleaseFn = nil
+do
+	local function probe(getter)
+		local ok, fn = pcall(getter)
+		if ok and type(fn) == "function" then
+			return fn
+		end
+		return nil
+	end
+
+	local sources = {
+		function() return mouse1click end,
+		function() return syn and syn.mouse1click end,
+		function() return getgenv and getgenv().mouse1click end,
+		function() return getglobal and getglobal().mouse1click end,
+	}
+	for _, getter in ipairs(sources) do
+		fireMouseClickFn = probe(getter)
+		if fireMouseClickFn then
+			break
+		end
+	end
+
+	local pressSources = {
+		function() return mouse1press end,
+		function() return syn and syn.mouse1press end,
+		function() return getgenv and getgenv().mouse1press end,
+	}
+	local releaseSources = {
+		function() return mouse1release end,
+		function() return syn and syn.mouse1release end,
+		function() return getgenv and getgenv().mouse1release end,
+	}
+	for _, getter in ipairs(pressSources) do
+		fireMousePressFn = probe(getter)
+		if fireMousePressFn then
+			break
+		end
+	end
+	for _, getter in ipairs(releaseSources) do
+		fireMouseReleaseFn = probe(getter)
+		if fireMouseReleaseFn then
+			break
+		end
+	end
+end
+
 local AIM_METHOD_NAMES = {
 	auto = "Авто",
 	camera = "Камера",
@@ -1833,7 +2167,31 @@ local AIM_METHOD_NAMES = {
 	body = "Тело",
 }
 
-local function findTarget(cam)
+local TRIGGER_MODE_NAMES = {
+	auto = "Авто",
+	mouse = "Мышь",
+	activate = "Активация",
+}
+
+local function validateTarget(t, part)
+	local character = t.character
+	if not character or not character.Parent or not character:IsDescendantOf(Workspace) then
+		return false
+	end
+	if t.player and t.player.Character ~= character then
+		return false
+	end
+	if not part or not part:IsA("BasePart") or not part:IsDescendantOf(character) then
+		return false
+	end
+	if isCharacterDead(character, t.humanoid, t.player) then
+		markDead(character)
+		return false
+	end
+	return true
+end
+
+local function findBestTarget(cam, includeNpcs, ignoreTeam, fov, maxDistance, visibleCheck, priority, diag)
 	local viewport = cam.ViewportSize
 	local center = Vector2.new(viewport.X / 2, viewport.Y / 2)
 	local camPos = cam.CFrame.Position
@@ -1841,28 +2199,32 @@ local function findTarget(cam)
 	local bestTarget = nil
 	local bestScore = math.huge
 
-	-- Диагностика: сколько целей на каждом этапе
-	aimDiag.total = 0
-	aimDiag.inDistance = 0
-	aimDiag.inFov = 0
-	aimDiag.passed = 0
+	if diag then
+		diag.total = 0
+		diag.inDistance = 0
+		diag.inFov = 0
+		diag.passed = 0
+	end
 
-	-- Игроки + NPC (если включено «Аим по NPC»)
-	local targets = collectTargets(CONFIG.aimNpcs, CONFIG.aimTeamCheck)
-	aimDiag.total = #targets
+	local targets = collectTargets(true, includeNpcs, ignoreTeam)
+	if diag then
+		diag.total = #targets
+	end
 
 	for _, t in ipairs(targets) do
 		local character = t.character
 		local part = character:FindFirstChild(CONFIG.targetPart)
-		if not (part and part:IsA("BasePart")) then
+		if not (part and part:IsA("BasePart") and part:IsDescendantOf(character)) then
 			part = t.root
 		end
 
-		if part and part:IsA("BasePart") then
+		if validateTarget(t, part) then
 			local distance3D = (part.Position - camPos).Magnitude
 
-			if distance3D <= CONFIG.aimDistance then
-				aimDiag.inDistance = aimDiag.inDistance + 1
+			if distance3D <= maxDistance then
+				if diag then
+					diag.inDistance = diag.inDistance + 1
+				end
 				local aimPoint = getAimPoint(part)
 				local screenPoint = cam:WorldToViewportPoint(aimPoint)
 
@@ -1871,14 +2233,18 @@ local function findTarget(cam)
 				if screenPoint.Z > 0 then
 					local dist2D = (Vector2.new(screenPoint.X, screenPoint.Y) - center).Magnitude
 
-					if dist2D <= CONFIG.aimFov then
-						aimDiag.inFov = aimDiag.inFov + 1
-						if not CONFIG.aimVisibleCheck or isVisible(camPos, part, character) then
-							aimDiag.passed = aimDiag.passed + 1
+					if dist2D <= fov then
+						if diag then
+							diag.inFov = diag.inFov + 1
+						end
+						if not visibleCheck or isVisible(camPos, part, character) then
+							if diag then
+								diag.passed = diag.passed + 1
+							end
 							local score
-							if CONFIG.priority == "distance" then
+							if priority == "distance" then
 								score = distance3D
-							elseif CONFIG.priority == "health" then
+							elseif priority == "health" then
 								score = (t.humanoid and t.humanoid.Health) or 100
 							else
 								score = dist2D
@@ -1891,6 +2257,8 @@ local function findTarget(cam)
 									humanoid = t.humanoid,
 									name = t.name,
 									score = score,
+									isPlayer = t.isPlayer,
+									player = t.player,
 								}
 								bestScore = score
 							end
@@ -1916,9 +2284,159 @@ local AIM_BIND_NAME = "AimbotCamera_" .. tostring(math.random(100000, 999999))
 local lastAimLook = nil
 local aimAppliedLastFrame = false
 local cameraBlockScore = 0
+local pendingAimCF = nil
+local pendingAimTime = 0
+
+-- Дополнительно применяем поворот камеры в RenderStepped: некоторые игры
+-- перезаписывают камеру после BindToRenderStep. Повтор того же CFrame безопасен
+-- и не даёт камере «отскочить» от цели.
+RunService.RenderStepped:Connect(function()
+	local cam = Workspace.CurrentCamera
+	if not cam or not pendingAimCF then
+		return
+	end
+	if not CONFIG.aimbot or cameraTestActive then
+		return
+	end
+	if os.clock() - pendingAimTime <= 0.1 then
+		cam.CFrame = pendingAimCF
+	end
+end)
 
 local function isCameraBlocked()
-	return cameraTestBlocked or cameraBlockScore >= 6
+	return cameraTestBlocked or cameraBlockScore >= 12
+end
+
+local lastTriggerFire = 0
+local triggerDiag = { state = "выкл", method = "-", targetName = nil }
+
+local function fireCurrentTool()
+	local character = player.Character
+	local fired = false
+	if not character then
+		return false
+	end
+	for _, child in ipairs(character:GetChildren()) do
+		if child:IsA("Tool") then
+			local ok = pcall(function()
+				child:Activate()
+			end)
+			if ok then
+				fired = true
+			end
+		end
+	end
+	return fired
+end
+
+local function fireMouseClick()
+	if fireMouseClickFn then
+		local ok = pcall(fireMouseClickFn)
+		if ok then
+			return true
+		end
+	end
+	if fireMousePressFn then
+		local ok = pcall(fireMousePressFn)
+		if ok then
+			if fireMouseReleaseFn then
+				task.delay(0.03, function()
+					pcall(fireMouseReleaseFn)
+				end)
+			end
+			return true
+		end
+	end
+	return false
+end
+
+local function updateTriggerBot(cam)
+	if not CONFIG.triggerEnabled then
+		triggerDiag.state = "выкл"
+		triggerDiag.method = "-"
+		triggerDiag.targetName = nil
+		return
+	end
+	if menu.Visible then
+		triggerDiag.state = "меню открыто"
+		return
+	end
+	if cameraTestActive then
+		triggerDiag.state = "тест камеры"
+		return
+	end
+
+	local now = os.clock()
+	local cooldown = math.clamp(CONFIG.triggerCooldown / 1000, 0.03, 1)
+	if now - lastTriggerFire < cooldown then
+		triggerDiag.state = "перезарядка"
+		return
+	end
+
+	local localCharacter = player.Character
+	local localHumanoid = localCharacter and localCharacter:FindFirstChildOfClass("Humanoid")
+	if localHumanoid then
+		local dead = localHumanoid.Health <= 0
+		if not dead then
+			local ok, state = pcall(function()
+				return localHumanoid:GetState()
+			end)
+			dead = ok and state == Enum.HumanoidStateType.Dead
+		end
+		if dead then
+			triggerDiag.state = "игрок мёртв"
+			triggerDiag.targetName = nil
+			return
+		end
+	end
+
+	local target = findBestTarget(
+		cam,
+		CONFIG.triggerNpcs,
+		CONFIG.triggerTeamCheck,
+		CONFIG.triggerFov,
+		CONFIG.triggerDistance,
+		CONFIG.triggerVisible,
+		"fov",
+		nil
+	)
+	if not target then
+		triggerDiag.state = "нет цели"
+		triggerDiag.targetName = nil
+		triggerDiag.method = "-"
+		return
+	end
+
+	triggerDiag.targetName = target.name
+
+	local mode = CONFIG.triggerMode
+	local used = nil
+	if mode == "activate" then
+		if fireCurrentTool() then
+			used = "активация"
+		end
+	elseif mode == "mouse" then
+		if fireMouseClick() then
+			used = "мышь"
+		elseif fireCurrentTool() then
+			used = "активация"
+		end
+	else
+		if fireMouseClick() then
+			used = "мышь"
+		elseif fireCurrentTool() then
+			used = "активация"
+		end
+	end
+
+	if used then
+		lastTriggerFire = now
+		triggerDiag.state = "ВЫСТРЕЛ"
+		triggerDiag.method = used
+	else
+		triggerDiag.state = "нет способа стрельбы"
+		triggerDiag.method = "-"
+	end
 end
 
 local function updateDiagLabel()
@@ -1928,18 +2446,32 @@ local function updateDiagLabel()
 	local testText = cameraTestActive and "идёт..." or cameraTestResult
 	local mouseText = aimMouseFn and "есть" or "нет"
 	local methodText = AIM_METHOD_NAMES[CONFIG.aimMethod] or tostring(CONFIG.aimMethod)
+	local fireText = fireMouseClickFn and "есть" or (fireMousePressFn and "press" or "нет")
+
+	local triggerText
+	if not CONFIG.triggerEnabled then
+		triggerText = "выкл"
+	else
+		triggerText = triggerDiag.state
+		if triggerDiag.method ~= "-" then
+			triggerText = triggerText .. " (" .. triggerDiag.method .. ")"
+		end
+		if triggerDiag.targetName then
+			triggerText = triggerText .. " → " .. triggerDiag.targetName
+		end
+	end
 
 	if not CONFIG.aimbot then
 		aimDiagLabel.Text = string.format(
-			"Аимбот выключен.\nМетод: %s  •  mousemoverel: %s\nТест камеры: %s",
-			methodText, mouseText, testText
+			"Аимбот выключен.\nМетод: %s  •  mousemoverel: %s  •  мышь: %s\nТест камеры: %s\nТриггер: %s",
+			methodText, mouseText, fireText, testText, triggerText
 		)
 	else
 		local blockedText = isCameraBlocked() and "да" or "нет"
 		aimDiagLabel.Text = string.format(
-			"Целей: %d  •  в дистанции: %d  •  в FOV: %d  •  прошло проверок: %d\nМетод: %s (%s)  •  камера сбрасывается игрой: %s\nТест камеры: %s  •  mousemoverel: %s",
+			"Целей: %d  •  в дистанции: %d  •  в FOV: %d  •  прошло проверок: %d\nМетод: %s (%s)  •  камера сбрасывается игрой: %s\nТест камеры: %s  •  mousemoverel: %s  •  мышь: %s\nТриггер: %s",
 			aimDiag.total, aimDiag.inDistance, aimDiag.inFov, aimDiag.passed,
-			methodText, aimDiag.method, blockedText, testText, mouseText
+			methodText, aimDiag.method, blockedText, testText, mouseText, fireText, triggerText
 		)
 	end
 end
@@ -1964,6 +2496,7 @@ RunService:BindToRenderStep(AIM_BIND_NAME, Enum.RenderPriority.Last.Value, funct
 		lastAimLook = nil
 		cameraBlockScore = 0
 		currentAimTarget = nil
+		pendingAimCF = nil
 	end
 
 	-- 1) Проверяем, не перезаписала ли игра камеру после нашего прошлого кадра
@@ -1976,11 +2509,11 @@ RunService:BindToRenderStep(AIM_BIND_NAME, Enum.RenderPriority.Last.Value, funct
 	end
 
 	if aimAppliedLastFrame and lastAimLook and CONFIG.aimbot then
-		if cam.CFrame.LookVector:Dot(lastAimLook) < math.cos(math.rad(10)) then
+		if cam.CFrame.LookVector:Dot(lastAimLook) < math.cos(math.rad(18)) then
 			-- камера, которую мы поставили в прошлом кадре, была сброшена
 			cameraBlockScore = math.min(cameraBlockScore + 1, 20)
 		else
-			cameraBlockScore = math.max(cameraBlockScore - 2, 0)
+			cameraBlockScore = math.max(cameraBlockScore - 1, 0)
 		end
 	else
 		-- Пока идёт наведение через мышь/тело, счётчик не уменьшаем,
@@ -2049,98 +2582,120 @@ RunService:BindToRenderStep(AIM_BIND_NAME, Enum.RenderPriority.Last.Value, funct
 	-- 3) Аим
 	if not CONFIG.aimbot then
 		aimDiag.method = "выключен"
-		updateDiagLabel()
-		return
-	end
-	if not CONFIG.aimAlways and not isAimHeld() then
+		currentAimTarget = nil
+		pendingAimCF = nil
+	elseif not CONFIG.aimAlways and not isAimHeld() then
 		aimDiag.method = "ожидание кнопки"
-		updateDiagLabel()
-		return
-	end
-
-	local target = findTarget(cam)
-	if not target then
-		aimDiag.method = "нет цели"
+		currentAimTarget = nil
+		pendingAimCF = nil
 	else
-		currentAimTarget = target.name
-		local aimPoint = getAimPoint(target.part)
-		local viewport = cam.ViewportSize
-		local center = Vector2.new(viewport.X / 2, viewport.Y / 2)
-
-		local blocked = isCameraBlocked()
-		local method = CONFIG.aimMethod
-		local doCamera, doMouse, doBody = false, false, false
-		local usedText = nil
-
-		if method == "mouse" then
-			if aimMouseFn then
-				doMouse = true
-				usedText = "мышь"
-			else
-				-- mousemoverel нет — используем камеру, чтобы аим не пропадал
-				doCamera = true
-				usedText = "камера (мышь недоступна)"
-			end
-		elseif method == "body" then
-			doBody = true
-			usedText = "тело"
-		elseif method == "camera" then
-			doCamera = true
-			usedText = "камера"
+		local target = findBestTarget(
+			cam,
+			CONFIG.aimNpcs,
+			CONFIG.aimTeamCheck,
+			CONFIG.aimFov,
+			CONFIG.aimDistance,
+			CONFIG.aimVisibleCheck,
+			CONFIG.priority,
+			aimDiag
+		)
+		if not target then
+			aimDiag.method = "нет цели"
+			currentAimTarget = nil
+			pendingAimCF = nil
 		else
-			-- auto: камера; если игра её сбрасывает — мышь + поворот тела
-			if blocked then
-				doMouse = aimMouseFn ~= nil
+			currentAimTarget = target.name
+			local aimPoint = getAimPoint(target.part)
+			local viewport = cam.ViewportSize
+			local center = Vector2.new(viewport.X / 2, viewport.Y / 2)
+
+			local blocked = isCameraBlocked()
+			local method = CONFIG.aimMethod
+			local doCamera, doMouse, doBody = false, false, false
+			local usedText = nil
+
+			if method == "mouse" then
+				if aimMouseFn then
+					doMouse = true
+					usedText = "мышь"
+				else
+					-- mousemoverel нет — используем камеру, чтобы аим не пропадал
+					doCamera = true
+					usedText = "камера (мышь недоступна)"
+				end
+			elseif method == "body" then
 				doBody = true
-				usedText = doMouse and "мышь + тело" or "тело (камера заблокирована)"
-			else
+				usedText = "тело"
+			elseif method == "camera" then
 				doCamera = true
 				usedText = "камера"
+			else
+				-- auto: камера (приоритет Last) + мышь, если игра сбрасывает камеру.
+				-- Тело автоматически НЕ крутим: в шутерах это ломает управление
+				-- и выглядит как «залипший» аимбот.
+				doCamera = true
+				if blocked and aimMouseFn then
+					doMouse = true
+					usedText = "камера + мышь"
+				else
+					usedText = "камера"
+				end
 			end
-		end
 
-		if CONFIG.aimRotate then
-			doBody = true
-		end
-
-		aimDiag.method = usedText or method
-
-		if doCamera then
-			local camPos = cam.CFrame.Position
-			if (aimPoint - camPos).Magnitude > 0.05 then
-				local desired = CFrame.lookAt(camPos, aimPoint)
-				local alpha = math.clamp(CONFIG.aimSmoothness / 20, 0.02, 1)
-				local newCF = cam.CFrame:Lerp(desired, alpha)
-				cam.CFrame = newCF
-				lastAimLook = newCF.LookVector
-				aimAppliedLastFrame = true
+			if CONFIG.aimRotate then
+				doBody = true
 			end
-		end
 
-		if doMouse and aimMouseFn then
-			local sp = cam:WorldToViewportPoint(aimPoint)
-			if sp.Z > 0 then
-				local dx = sp.X - center.X
-				local dy = sp.Y - center.Y
+			aimDiag.method = usedText or method
+
+			-- Для мыши считаем смещение ДО поворота камеры (важно, если игра
+			-- сбрасывает нашу камеру: тогда мышь двигает настоящую камеру игры).
+			local mouseScreenPoint = nil
+			if doMouse and aimMouseFn then
+				mouseScreenPoint = cam:WorldToViewportPoint(aimPoint)
+			end
+
+			if doCamera then
+				local camPos = cam.CFrame.Position
+				if (aimPoint - camPos).Magnitude > 0.05 then
+					local desired = CFrame.lookAt(camPos, aimPoint)
+					local alpha = math.clamp(CONFIG.aimSmoothness / 20, 0.02, 1)
+					local newCF = cam.CFrame:Lerp(desired, alpha)
+					cam.CFrame = newCF
+					lastAimLook = newCF.LookVector
+					aimAppliedLastFrame = true
+					pendingAimCF = newCF
+					pendingAimTime = os.clock()
+				end
+			end
+
+			if doMouse and aimMouseFn and mouseScreenPoint and mouseScreenPoint.Z > 0 then
+				local dx = mouseScreenPoint.X - center.X
+				local dy = mouseScreenPoint.Y - center.Y
 				local gain = math.clamp(CONFIG.aimSmoothness / 20, 0.05, 1) * 0.55
 				-- ограничиваем шаг, чтобы камеру не дёргало на телефоне
 				dx = math.clamp(dx * gain, -250, 250)
 				dy = math.clamp(dy * gain, -250, 250)
 				pcall(aimMouseFn, dx, dy)
 			end
-		end
 
-		if doBody then
-			local character = player.Character
-			local root = character and character:FindFirstChild("HumanoidRootPart")
-			if root then
-				local flatTarget = Vector3.new(aimPoint.X, root.Position.Y, aimPoint.Z)
-				if (flatTarget - root.Position).Magnitude > 0.1 then
-					root.CFrame = CFrame.lookAt(root.Position, flatTarget)
+			if doBody then
+				local character = player.Character
+				local root = character and character:FindFirstChild("HumanoidRootPart")
+				if root and root:IsA("BasePart") then
+					local flatTarget = Vector3.new(aimPoint.X, root.Position.Y, aimPoint.Z)
+					if (flatTarget - root.Position).Magnitude > 0.1 then
+						pcall(function()
+							root.CFrame = CFrame.lookAt(root.Position, flatTarget)
+						end)
+					end
 				end
 			end
 		end
 	end
+
+	-- 3.5) Триггер бот (работает и отдельно от аимбота)
+	updateTriggerBot(cam)
 
 	-- 4) Диагностика в меню (не чаще 4 раз в секунду)
 	local now = os.clock()
