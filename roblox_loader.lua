@@ -62,16 +62,9 @@ local function tryRemote()
 		return game.HttpGetAsync
 	end)
 
-	local getSource
-	if okHttp and type(httpGet) == "function" then
-		getSource = function(finalUrl)
-			return game:HttpGet(finalUrl, true)
-		end
-	elseif okHttpAsync and type(httpGetAsync) == "function" then
-		getSource = function(finalUrl)
-			return game:HttpGetAsync(finalUrl, true)
-		end
-	else
+	local hasHttpGet = okHttp and type(httpGet) == "function"
+	local hasHttpGetAsync = okHttpAsync and type(httpGetAsync) == "function"
+	if not hasHttpGet and not hasHttpGetAsync then
 		return false
 	end
 
@@ -83,7 +76,29 @@ local function tryRemote()
 	end
 
 	log("Загрузка основного скрипта по сети...")
-	local ok, source = pcall(getSource, finalUrl)
+	local ok, source = false, nil
+
+	-- Пробуем разные варианты: HttpGet с nocache, HttpGet без него, HttpGetAsync
+	if hasHttpGet then
+		ok, source = pcall(function()
+			return game:HttpGet(finalUrl, true)
+		end)
+		if not ok or type(source) ~= "string" or #source == 0 then
+			ok, source = pcall(function()
+				return game:HttpGet(finalUrl)
+			end)
+		end
+	end
+	if (not ok or type(source) ~= "string" or #source == 0) and hasHttpGetAsync then
+		local ok2, source2 = pcall(function()
+			return game:HttpGetAsync(finalUrl)
+		end)
+		if ok2 then
+			ok, source = true, source2
+		elseif not ok then
+			source = source2
+		end
+	end
 	if not ok then
 		log("Ошибка сети: " .. tostring(source))
 		return false
