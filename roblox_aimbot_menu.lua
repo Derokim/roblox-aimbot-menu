@@ -53,6 +53,20 @@ end
 local mobileScale = getMobileScale()
 local npcList = {} -- обновляется в фоне (см. раздел "ОБЩИЙ СПИСОК ЦЕЛЕЙ")
 
+-- Диагностика аимбота и проверка камеры (используется в интерфейсе и в главном цикле)
+local aimDiag = { total = 0, inDistance = 0, inFov = 0, passed = 0, method = "-" }
+local aimDiagLabel = nil
+local aimDiagLastUpdate = 0
+local cameraTestRequested = false
+local cameraTestActive = false
+local cameraTestStart = 0
+local cameraTestBase = nil
+local cameraTestLastLook = nil
+local cameraTestGood = 0
+local cameraTestBad = 0
+local cameraTestBlocked = false
+local cameraTestResult = "не проверялась"
+
 --------------------------------------------------------------------------------
 -- НАСТРОЙКИ
 --------------------------------------------------------------------------------
@@ -67,10 +81,11 @@ local CONFIG = {
 	aimTeamCheck = false,
 	aimVisibleCheck = false,
 	aimNpcs = true, -- аимить NPC (полезно в плейсах без других игроков)
+	aimMethod = "auto", -- "auto" | "camera" | "mouse" | "body"
 	aimFovCircle = true,
-	aimFov = 150,
+	aimFov = 450, -- радиус в пикселях экрана; 450 покрывает большую часть телефона
 	aimSmoothness = 12, -- 2..20 (больше = быстрее)
-	aimDistance = 500,
+	aimDistance = 1500,
 	aimPrediction = 0, -- 0..100
 
 	-- ESP
@@ -457,7 +472,7 @@ create("TextLabel", {
 	Position = UDim2.fromOffset(18, 24),
 	Size = UDim2.new(1, -240, 0, 14),
 	Font = Enum.Font.Gotham,
-	Text = "v4.1 • Roblox • AIM / ESP / CHAMS",
+	Text = "v5.0 • Roblox • AIM / ESP / CHAMS",
 	TextSize = 9,
 	TextColor3 = COLORS.muted,
 	TextXAlignment = Enum.TextXAlignment.Left,
@@ -619,6 +634,85 @@ local function addHint(page, text, height)
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextYAlignment = Enum.TextYAlignment.Center,
 	})
+end
+
+-- Кнопка действия (например, «Проверка камеры»)
+local function addButton(page, labelText, buttonText, onClick)
+	local y = takeY(page, ROW_H)
+	local row = create("Frame", {
+		Parent = page.frame,
+		Position = UDim2.fromOffset(PAGE_PAD, y),
+		Size = UDim2.new(1, -PAGE_PAD * 2, 0, ROW_H),
+		BackgroundTransparency = 1,
+	})
+
+	create("TextLabel", {
+		Parent = row,
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(0, 0),
+		Size = UDim2.new(1, -150, 1, 0),
+		Font = Enum.Font.GothamMedium,
+		Text = labelText,
+		TextSize = 13,
+		TextColor3 = COLORS.text,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Center,
+	})
+
+	local btn = create("TextButton", {
+		Parent = row,
+		AutoButtonColor = false,
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, 0, 0.5, 0),
+		Size = UDim2.fromOffset(140, 24),
+		BackgroundColor3 = COLORS.accent,
+		BorderSizePixel = 0,
+		Text = buttonText,
+		Font = Enum.Font.GothamBold,
+		TextSize = 10,
+		TextColor3 = Color3.fromRGB(255, 255, 255),
+	})
+	create("UICorner", { Parent = btn, CornerRadius = UDim.new(0, 7) })
+	btn.Activated:Connect(function()
+		if onClick then
+			onClick()
+		end
+	end)
+	return btn
+end
+
+-- Информационный блок с изменяемым текстом (диагностика)
+local function addInfoBox(page, height)
+	local y = takeY(page, height)
+	local box = create("Frame", {
+		Parent = page.frame,
+		Position = UDim2.fromOffset(PAGE_PAD, y),
+		Size = UDim2.new(1, -PAGE_PAD * 2, 0, height),
+		BackgroundColor3 = COLORS.panel,
+		BackgroundTransparency = 0.1,
+		BorderSizePixel = 0,
+	})
+	create("UICorner", { Parent = box, CornerRadius = UDim.new(0, 8) })
+	create("UIStroke", {
+		Parent = box,
+		Color = COLORS.panel2,
+		Thickness = 1,
+		Transparency = 0.3,
+	})
+	local label = create("TextLabel", {
+		Parent = box,
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(9, 5),
+		Size = UDim2.new(1, -18, 1, -10),
+		Font = Enum.Font.Gotham,
+		Text = "",
+		TextSize = 10,
+		TextColor3 = COLORS.text,
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+	})
+	return label
 end
 
 -- Тумблер: строка + пилюля-переключатель + "БИНД"
@@ -972,10 +1066,22 @@ addToggle(aimPage, "Проверять видимость", "aimVisibleCheck", "
 
 addSection(aimPage, "ПАРАМЕТРЫ")
 addToggle(aimPage, "FOV круг", "aimFovCircle", "FOV", true)
-addSlider(aimPage, "FOV (радиус)", 40, 400, "aimFov")
+addSlider(aimPage, "FOV (радиус)", 40, 2000, "aimFov")
 addSlider(aimPage, "Скорость аима", 2, 20, "aimSmoothness")
-addSlider(aimPage, "Дистанция", 50, 1000, "aimDistance")
+addSlider(aimPage, "Дистанция", 50, 3000, "aimDistance")
 addSlider(aimPage, "Упреждение", 0, 100, "aimPrediction")
+
+addSection(aimPage, "МЕТОД И ДИАГНОСТИКА")
+addSelector(aimPage, "Метод аима", "aimMethod", {
+	{ value = "auto", text = "Авто" },
+	{ value = "camera", text = "Камера" },
+	{ value = "mouse", text = "Мышь" },
+	{ value = "body", text = "Тело" },
+})
+addButton(aimPage, "Проверка камеры", "ЗАПУСТИТЬ", function()
+	cameraTestRequested = true
+end)
+aimDiagLabel = addInfoBox(aimPage, 78)
 finishPage(aimPage)
 
 -- ESP
@@ -1026,7 +1132,8 @@ finishPage(chamsPage)
 local helpPage = newPage()
 addSection(helpPage, "КАК ПОЛЬЗОВАТЬСЯ")
 addHint(helpPage, "АИМБОТ: включи «Аимбот» во вкладке АИМ. Режим «Аим всегда» уже включён — наведение работает без удержания кнопок. «Аим по NPC» позволяет наводиться на NPC, если других игроков нет. FOV-круг показывает радиус поиска цели.", 58)
-addHint(helpPage, "ЕСЛИ КАМЕРА НЕ ДВИГАЕТСЯ: выключи «Проверять видимость» (невидимые стены и укрытия часто блокируют проверку), проверь FOV и дистанцию, включи «Аим по NPC». В пустом плейсе без игроков и NPC цели нет — камера не будет двигаться.", 58)
+addHint(helpPage, "ЕСЛИ АИМ НЕ РАБОТАЕТ: 1) посмотри «Диагностику» внизу вкладки АИМ — там видно, сколько целей и не сбрасывает ли игра камеру. 2) Нажми «Проверка камеры»: если камера не двигается — игра блокирует управление камерой, выбери метод «Мышь» (если доступен) или «Тело». 3) Увеличь FOV и дистанцию. 4) В пустом плейсе без игроков и NPC цели нет.", 70)
+addHint(helpPage, "МЕТОДЫ АИМА: «Авто» — камера, а если игра её сбрасывает, подключаются мышь (mousemoverel) и поворот тела. «Камера» — только CFrame камеры. «Мышь» — движение мыши (работает в executor'ах с mousemoverel). «Тело» — поворот персонажа к цели.", 58)
 addHint(helpPage, "ESP: показывает ДРУГИХ игроков и NPC — боксы, имена, здоровье, дистанцию, трассеры. Если ты один в игре, ESP ничего не покажет — это нормально.", 46)
 addHint(helpPage, "ЧАМСЫ: включи «Чамы» во вкладке ЧАМСЫ. Чтобы проверить в одиночной игре — включи «Чамы на себя». «Сквозь стены» — подсветка видна через препятствия.", 46)
 addHint(helpPage, "БИНДЫ: нажми «БИНД» в строке функции — появится круглая кнопка на экране. Перетаскивай её, короткий тап включает/выключает функцию. Квадратная фиолетовая кнопка «МЕНЮ» только открывает и скрывает меню.", 60)
@@ -1286,8 +1393,16 @@ local function collectTargets(includeNpcs, ignoreTeam)
 			return
 		end
 		local humanoid = character:FindFirstChildOfClass("Humanoid")
-		local root = character:FindFirstChild("HumanoidRootPart") or (humanoid and humanoid.RootPart)
-		if not humanoid or not root or humanoid.Health <= 0 then
+		if humanoid and humanoid.Health <= 0 then
+			return
+		end
+		-- У некоторых игр персонажи без Humanoid или с нестандартными именами частей:
+		-- берём HumanoidRootPart / PrimaryPart / первую BasePart.
+		local root = character:FindFirstChild("HumanoidRootPart")
+			or (humanoid and humanoid.RootPart)
+			or character.PrimaryPart
+			or character:FindFirstChildWhichIsA("BasePart")
+		if not root then
 			return
 		end
 		if ignoreTeam and otherPlayer and otherPlayer.Team ~= nil and player.Team ~= nil and otherPlayer.Team == player.Team then
@@ -1670,6 +1785,54 @@ local function getAimPoint(part)
 	return pos
 end
 
+-- mousemoverel из executor'а (Delta и др.), если доступен
+local aimMouseFn = nil
+do
+	local function pick(fn)
+		if type(fn) == "function" then
+			return fn
+		end
+		return nil
+	end
+	local ok, fn = pcall(function()
+		return mousemoverel
+	end)
+	if ok then
+		aimMouseFn = pick(fn)
+	end
+	if not aimMouseFn then
+		ok, fn = pcall(function()
+			return syn and syn.mousemoverel
+		end)
+		if ok then
+			aimMouseFn = pick(fn)
+		end
+	end
+	if not aimMouseFn then
+		ok, fn = pcall(function()
+			return getgenv and getgenv().mousemoverel
+		end)
+		if ok then
+			aimMouseFn = pick(fn)
+		end
+	end
+	if not aimMouseFn then
+		ok, fn = pcall(function()
+			return getglobal and getglobal().mousemoverel
+		end)
+		if ok then
+			aimMouseFn = pick(fn)
+		end
+	end
+end
+
+local AIM_METHOD_NAMES = {
+	auto = "Авто",
+	camera = "Камера",
+	mouse = "Мышь",
+	body = "Тело",
+}
+
 local function findTarget(cam)
 	local viewport = cam.ViewportSize
 	local center = Vector2.new(viewport.X / 2, viewport.Y / 2)
@@ -1678,8 +1841,16 @@ local function findTarget(cam)
 	local bestTarget = nil
 	local bestScore = math.huge
 
+	-- Диагностика: сколько целей на каждом этапе
+	aimDiag.total = 0
+	aimDiag.inDistance = 0
+	aimDiag.inFov = 0
+	aimDiag.passed = 0
+
 	-- Игроки + NPC (если включено «Аим по NPC»)
 	local targets = collectTargets(CONFIG.aimNpcs, CONFIG.aimTeamCheck)
+	aimDiag.total = #targets
+
 	for _, t in ipairs(targets) do
 		local character = t.character
 		local part = character:FindFirstChild(CONFIG.targetPart)
@@ -1691,6 +1862,7 @@ local function findTarget(cam)
 			local distance3D = (part.Position - camPos).Magnitude
 
 			if distance3D <= CONFIG.aimDistance then
+				aimDiag.inDistance = aimDiag.inDistance + 1
 				local aimPoint = getAimPoint(part)
 				local screenPoint = cam:WorldToViewportPoint(aimPoint)
 
@@ -1700,17 +1872,19 @@ local function findTarget(cam)
 					local dist2D = (Vector2.new(screenPoint.X, screenPoint.Y) - center).Magnitude
 
 					if dist2D <= CONFIG.aimFov then
-						local score
-						if CONFIG.priority == "distance" then
-							score = distance3D
-						elseif CONFIG.priority == "health" then
-							score = t.humanoid.Health
-						else
-							score = dist2D
-						end
+						aimDiag.inFov = aimDiag.inFov + 1
+						if not CONFIG.aimVisibleCheck or isVisible(camPos, part, character) then
+							aimDiag.passed = aimDiag.passed + 1
+							local score
+							if CONFIG.priority == "distance" then
+								score = distance3D
+							elseif CONFIG.priority == "health" then
+								score = (t.humanoid and t.humanoid.Health) or 100
+							else
+								score = dist2D
+							end
 
-						if score < bestScore then
-							if not CONFIG.aimVisibleCheck or isVisible(camPos, part, character) then
+							if score < bestScore then
 								bestTarget = {
 									part = part,
 									character = character,
@@ -1734,16 +1908,93 @@ end
 -- ГЛАВНЫЙ ЦИКЛ
 --------------------------------------------------------------------------------
 
--- BindToRenderStep почти в самом конце кадра (Last - 10):
--- так наведение применяется ПОСЛЕ стандартной камеры Roblox (Camera)
--- и камеры игры, и они не перезаписывают поворот обратно в том же кадре.
+-- BindToRenderStep в самом конце кадра (Last = 2000):
+-- наведение применяется ПОСЛЕ стандартной камеры Roblox и камеры игры.
 local AIM_BIND_NAME = "AimbotCamera_" .. tostring(math.random(100000, 999999))
 
-RunService:BindToRenderStep(AIM_BIND_NAME, Enum.RenderPriority.Last.Value - 10, function()
+-- Состояние камеры/методов
+local lastAimLook = nil
+local aimAppliedLastFrame = false
+local cameraBlockScore = 0
+
+local function isCameraBlocked()
+	return cameraTestBlocked or cameraBlockScore >= 6
+end
+
+local function updateDiagLabel()
+	if not aimDiagLabel then
+		return
+	end
+	local testText = cameraTestActive and "идёт..." or cameraTestResult
+	local mouseText = aimMouseFn and "есть" or "нет"
+	local methodText = AIM_METHOD_NAMES[CONFIG.aimMethod] or tostring(CONFIG.aimMethod)
+
+	if not CONFIG.aimbot then
+		aimDiagLabel.Text = string.format(
+			"Аимбот выключен.\nМетод: %s  •  mousemoverel: %s\nТест камеры: %s",
+			methodText, mouseText, testText
+		)
+	else
+		local blockedText = isCameraBlocked() and "да" or "нет"
+		aimDiagLabel.Text = string.format(
+			"Целей: %d  •  в дистанции: %d  •  в FOV: %d  •  прошло проверок: %d\nМетод: %s (%s)  •  камера сбрасывается игрой: %s\nТест камеры: %s  •  mousemoverel: %s",
+			aimDiag.total, aimDiag.inDistance, aimDiag.inFov, aimDiag.passed,
+			methodText, aimDiag.method, blockedText, testText, mouseText
+		)
+	end
+end
+
+RunService:BindToRenderStep(AIM_BIND_NAME, Enum.RenderPriority.Last.Value, function()
 	local cam = Workspace.CurrentCamera
 	if not cam then
 		return
 	end
+
+	-- 0) Запуск проверки камеры по кнопке
+	if cameraTestRequested then
+		cameraTestRequested = false
+		cameraTestActive = true
+		cameraTestStart = os.clock()
+		cameraTestBase = cam.CFrame
+		cameraTestLastLook = nil
+		cameraTestGood = 0
+		cameraTestBad = 0
+		cameraTestResult = "идёт..."
+		aimAppliedLastFrame = false
+		lastAimLook = nil
+		cameraBlockScore = 0
+		currentAimTarget = nil
+	end
+
+	-- 1) Проверяем, не перезаписала ли игра камеру после нашего прошлого кадра
+	if cameraTestActive and cameraTestLastLook then
+		if cam.CFrame.LookVector:Dot(cameraTestLastLook) >= math.cos(math.rad(6)) then
+			cameraTestGood = cameraTestGood + 1
+		else
+			cameraTestBad = cameraTestBad + 1
+		end
+	end
+
+	if aimAppliedLastFrame and lastAimLook and CONFIG.aimbot then
+		if cam.CFrame.LookVector:Dot(lastAimLook) < math.cos(math.rad(10)) then
+			-- камера, которую мы поставили в прошлом кадре, была сброшена
+			cameraBlockScore = math.min(cameraBlockScore + 1, 20)
+		else
+			cameraBlockScore = math.max(cameraBlockScore - 2, 0)
+		end
+	else
+		-- Пока идёт наведение через мышь/тело, счётчик не уменьшаем,
+		-- иначе «Авто» каждые пару кадров снова пробовал бы камеру.
+		local idle = (not CONFIG.aimbot)
+			or aimDiag.method == "нет цели"
+			or aimDiag.method == "выключен"
+			or aimDiag.method == "ожидание кнопки"
+		if idle then
+			cameraBlockScore = math.max(cameraBlockScore - 2, 0)
+		end
+	end
+	aimAppliedLastFrame = false
+	lastAimLook = nil
 
 	currentAimTarget = nil
 
@@ -1762,38 +2013,140 @@ RunService:BindToRenderStep(AIM_BIND_NAME, Enum.RenderPriority.Last.Value - 10, 
 	-- Чамы
 	updateChams(cam)
 
-	-- Аим
+	-- 2) Тест камеры: плавно поворачиваем камеру влево-вправо и возвращаем назад
+	if cameraTestActive then
+		local elapsed = os.clock() - cameraTestStart
+		local testDuration = 1.8
+		if elapsed >= testDuration then
+			cameraTestActive = false
+			cameraTestLastLook = nil
+			if cameraTestBad <= 2 and cameraTestGood >= 3 then
+				cameraTestBlocked = false
+				cameraTestResult = "камера ОК"
+			else
+				cameraTestBlocked = true
+				cameraTestResult = "БЛОКИРУЕТСЯ игрой"
+			end
+			-- возвращаем только поворот, позицию камеры не трогаем
+			if cameraTestBase then
+				cam.CFrame = CFrame.new(cam.CFrame.Position) * cameraTestBase.Rotation
+			end
+			print(string.format(
+				"[Aimbot] Проверка камеры: %s (кадров ОК: %d, сбросов: %d)",
+				cameraTestResult, cameraTestGood, cameraTestBad
+			))
+			cameraTestBase = nil
+		else
+			local yaw = math.rad(32) * math.sin((elapsed / testDuration) * math.pi * 2)
+			local cf = cameraTestBase * CFrame.Angles(0, yaw, 0)
+			cam.CFrame = cf
+			cameraTestLastLook = cf.LookVector
+			updateDiagLabel()
+			return
+		end
+	end
+
+	-- 3) Аим
 	if not CONFIG.aimbot then
+		aimDiag.method = "выключен"
+		updateDiagLabel()
 		return
 	end
 	if not CONFIG.aimAlways and not isAimHeld() then
+		aimDiag.method = "ожидание кнопки"
+		updateDiagLabel()
 		return
 	end
 
 	local target = findTarget(cam)
 	if not target then
-		return
-	end
+		aimDiag.method = "нет цели"
+	else
+		currentAimTarget = target.name
+		local aimPoint = getAimPoint(target.part)
+		local viewport = cam.ViewportSize
+		local center = Vector2.new(viewport.X / 2, viewport.Y / 2)
 
-	currentAimTarget = target.name
-	local aimPoint = getAimPoint(target.part)
+		local blocked = isCameraBlocked()
+		local method = CONFIG.aimMethod
+		local doCamera, doMouse, doBody = false, false, false
+		local usedText = nil
 
-	if CONFIG.aimRotate then
-		local character = player.Character
-		local root = character and character:FindFirstChild("HumanoidRootPart")
-		if root then
-			local flatTarget = Vector3.new(aimPoint.X, root.Position.Y, aimPoint.Z)
-			if (flatTarget - root.Position).Magnitude > 0.1 then
-				root.CFrame = CFrame.lookAt(root.Position, flatTarget)
+		if method == "mouse" then
+			if aimMouseFn then
+				doMouse = true
+				usedText = "мышь"
+			else
+				-- mousemoverel нет — используем камеру, чтобы аим не пропадал
+				doCamera = true
+				usedText = "камера (мышь недоступна)"
+			end
+		elseif method == "body" then
+			doBody = true
+			usedText = "тело"
+		elseif method == "camera" then
+			doCamera = true
+			usedText = "камера"
+		else
+			-- auto: камера; если игра её сбрасывает — мышь + поворот тела
+			if blocked then
+				doMouse = aimMouseFn ~= nil
+				doBody = true
+				usedText = doMouse and "мышь + тело" or "тело (камера заблокирована)"
+			else
+				doCamera = true
+				usedText = "камера"
+			end
+		end
+
+		if CONFIG.aimRotate then
+			doBody = true
+		end
+
+		aimDiag.method = usedText or method
+
+		if doCamera then
+			local camPos = cam.CFrame.Position
+			if (aimPoint - camPos).Magnitude > 0.05 then
+				local desired = CFrame.lookAt(camPos, aimPoint)
+				local alpha = math.clamp(CONFIG.aimSmoothness / 20, 0.02, 1)
+				local newCF = cam.CFrame:Lerp(desired, alpha)
+				cam.CFrame = newCF
+				lastAimLook = newCF.LookVector
+				aimAppliedLastFrame = true
+			end
+		end
+
+		if doMouse and aimMouseFn then
+			local sp = cam:WorldToViewportPoint(aimPoint)
+			if sp.Z > 0 then
+				local dx = sp.X - center.X
+				local dy = sp.Y - center.Y
+				local gain = math.clamp(CONFIG.aimSmoothness / 20, 0.05, 1) * 0.55
+				-- ограничиваем шаг, чтобы камеру не дёргало на телефоне
+				dx = math.clamp(dx * gain, -250, 250)
+				dy = math.clamp(dy * gain, -250, 250)
+				pcall(aimMouseFn, dx, dy)
+			end
+		end
+
+		if doBody then
+			local character = player.Character
+			local root = character and character:FindFirstChild("HumanoidRootPart")
+			if root then
+				local flatTarget = Vector3.new(aimPoint.X, root.Position.Y, aimPoint.Z)
+				if (flatTarget - root.Position).Magnitude > 0.1 then
+					root.CFrame = CFrame.lookAt(root.Position, flatTarget)
+				end
 			end
 		end
 	end
 
-	local camPos = cam.CFrame.Position
-	if (aimPoint - camPos).Magnitude > 0.05 then
-		local desired = CFrame.lookAt(camPos, aimPoint)
-		local alpha = math.clamp(CONFIG.aimSmoothness / 20, 0.02, 1)
-		cam.CFrame = cam.CFrame:Lerp(desired, alpha)
+	-- 4) Диагностика в меню (не чаще 4 раз в секунду)
+	local now = os.clock()
+	if now - aimDiagLastUpdate >= 0.25 then
+		aimDiagLastUpdate = now
+		updateDiagLabel()
 	end
 end)
 
