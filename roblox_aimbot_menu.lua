@@ -1,7 +1,10 @@
 --[[
     AIMBOT + ESP + CHAMS + MENU + LOADING SCREEN + MOBILE BINDS (LocalScript)
-    v7.1 — триггер по прицелу без поломки джойстика, исправлены чужие/свои
-           цели в ESP/чамсах, режимы скорости аима.
+    v7.2 — триггер не блокирует джойстик (защита активных касаний), плавный
+           стабильный аим на низкой/средней скорости, адаптивный экран загрузки
+           без обрезки, ультра-премиум меню с RTX-свечением и 3D-деталями.
+    v7.1 — триггер по прицелу, исправлены чужие/свои цели в ESP/чамсах,
+           режимы скорости аима.
     v7.0 — Scriptable-камера для Rivals, триггер через все способы ввода,
            ESP сквозь стены, чамы Highlight + 3D-боксы, премиум-меню и 3D-кристалл.
 
@@ -320,10 +323,12 @@ local function buildCrystal(parent, size, withGlow)
 end
 
 --------------------------------------------------------------------------------
--- LOADING SCREEN
+-- LOADING SCREEN (полноэкранный, адаптивный, без обрезки по краям)
 --------------------------------------------------------------------------------
 
-local loadingGui = create("ScreenGui", {
+local loadingGui, loader, loaderCrystal, progressFill, percentLabel, loadStatus
+do
+loadingGui = create("ScreenGui", {
 	Name = "AimbotLoading",
 	ResetOnSpawn = false,
 	IgnoreGuiInset = true,
@@ -331,133 +336,265 @@ local loadingGui = create("ScreenGui", {
 	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 	Parent = playerGui,
 })
+pcall(function()
+	loadingGui.ScreenInsets = Enum.ScreenInsets.None
+end)
+pcall(function()
+	loadingGui.ClipToDeviceSafeArea = false
+end)
 
-local loader = create("CanvasGroup", {
+loader = create("CanvasGroup", {
 	Parent = loadingGui,
+	AnchorPoint = Vector2.new(0, 0),
+	Position = UDim2.fromOffset(0, 0),
+	Size = UDim2.fromScale(1, 1),
 	BackgroundColor3 = Color3.fromRGB(255, 255, 255),
 	BorderSizePixel = 0,
-	Size = UDim2.fromScale(1, 1),
 	GroupTransparency = 0,
+	ClipsDescendants = false,
 })
 create("UIGradient", {
 	Parent = loader,
-	Rotation = 90,
+	Rotation = 118,
 	Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.fromRGB(12, 10, 24)),
-		ColorSequenceKeypoint.new(0.55, Color3.fromRGB(8, 8, 15)),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(5, 5, 10)),
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(15, 12, 31)),
+		ColorSequenceKeypoint.new(0.45, Color3.fromRGB(8, 8, 17)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(4, 4, 9)),
 	}),
 })
 
--- мягкое фиолетовое свечение на фоне
-local loadGlowA = create("Frame", {
+-- мягкие световые пятна (mock-RTX bloom)
+local function addSoftOrb(parent, posScale, diameter, color, opacity)
+	for i = 3, 1, -1 do
+		local k = i / 3
+		local orb = create("Frame", {
+			Parent = parent,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(posScale[1], posScale[2]),
+			Size = UDim2.fromOffset(math.floor(diameter * (0.55 + k * 0.55)), math.floor(diameter * (0.55 + k * 0.55))),
+			BackgroundColor3 = color,
+			BackgroundTransparency = 1 - opacity * (0.22 + (1 - k) * 0.35),
+			BorderSizePixel = 0,
+		})
+		create("UICorner", { Parent = orb, CornerRadius = UDim.new(1, 0) })
+	end
+end
+
+addSoftOrb(loader, { 0.18, 0.16 }, 720, COLORS.accent, 0.55)
+addSoftOrb(loader, { 0.86, 0.86 }, 640, COLORS.pink, 0.35)
+addSoftOrb(loader, { 0.68, 0.12 }, 420, Color3.fromRGB(72, 176, 255), 0.22)
+
+-- тонкая сетка на фоне
+local loadGrid = create("Frame", {
 	Parent = loader,
-	AnchorPoint = Vector2.new(0.5, 0.5),
-	Position = UDim2.fromScale(0.22, 0.18),
-	Size = UDim2.fromOffset(520, 520),
-	BackgroundColor3 = COLORS.accent,
-	BackgroundTransparency = 0,
+	Size = UDim2.fromScale(1, 1),
+	BackgroundTransparency = 1,
 	BorderSizePixel = 0,
+	ZIndex = 1,
 })
-create("UICorner", { Parent = loadGlowA, CornerRadius = UDim.new(1, 0) })
+for i = 1, 11 do
+	create("Frame", {
+		Parent = loadGrid,
+		Position = UDim2.fromScale(i / 12, 0),
+		Size = UDim2.new(0, 1, 1, 0),
+		BackgroundColor3 = Color3.fromRGB(150, 130, 255),
+		BackgroundTransparency = 0.93,
+		BorderSizePixel = 0,
+	})
+end
+for i = 1, 7 do
+	create("Frame", {
+		Parent = loadGrid,
+		Position = UDim2.fromScale(0, i / 8),
+		Size = UDim2.new(1, 0, 0, 1),
+		BackgroundColor3 = Color3.fromRGB(150, 130, 255),
+		BackgroundTransparency = 0.94,
+		BorderSizePixel = 0,
+	})
+end
+
+-- виньетка по краям
+local vignetteLeft = create("Frame", {
+	Parent = loader,
+	Size = UDim2.new(0.3, 0, 1, 0),
+	BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	ZIndex = 2,
+})
 create("UIGradient", {
-	Parent = loadGlowA,
+	Parent = vignetteLeft,
 	Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.82),
-		NumberSequenceKeypoint.new(0.5, 0.93),
+		NumberSequenceKeypoint.new(0, 0.25),
+		NumberSequenceKeypoint.new(1, 1),
+	}),
+})
+local vignetteRight = create("Frame", {
+	Parent = loader,
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.fromScale(1, 0),
+	Size = UDim2.new(0.3, 0, 1, 0),
+	BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	ZIndex = 2,
+})
+create("UIGradient", {
+	Parent = vignetteRight,
+	Rotation = 180,
+	Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.25),
 		NumberSequenceKeypoint.new(1, 1),
 	}),
 })
 
-local loadGlowB = create("Frame", {
+-- адаптивный контент: масштабируется под любой экран и не режется
+local loadVP = getViewportSize()
+local loadScale = math.clamp(math.min(loadVP.X / 1280, loadVP.Y / 720), 0.35, 1.35)
+local loadContent = create("Frame", {
 	Parent = loader,
 	AnchorPoint = Vector2.new(0.5, 0.5),
-	Position = UDim2.fromScale(0.82, 0.82),
-	Size = UDim2.fromOffset(460, 460),
-	BackgroundColor3 = COLORS.pink,
-	BackgroundTransparency = 0,
+	Position = UDim2.fromScale(0.5, 0.5),
+	Size = UDim2.fromOffset(640, 520),
+	BackgroundTransparency = 1,
 	BorderSizePixel = 0,
+	ClipsDescendants = false,
+	ZIndex = 3,
 })
-create("UICorner", { Parent = loadGlowB, CornerRadius = UDim.new(1, 0) })
-create("UIGradient", {
-	Parent = loadGlowB,
-	Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.85),
-		NumberSequenceKeypoint.new(0.5, 0.94),
-		NumberSequenceKeypoint.new(1, 1),
-	}),
+create("UIScale", { Parent = loadContent, Scale = loadScale })
+
+local loaderRing1 = create("Frame", {
+	Parent = loadContent,
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.27),
+	Size = UDim2.fromOffset(170, 170),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	Rotation = 0,
+})
+create("UICorner", { Parent = loaderRing1, CornerRadius = UDim.new(1, 0) })
+create("UIStroke", {
+	Parent = loaderRing1,
+	Color = COLORS.accent2,
+	Thickness = 1.2,
+	Transparency = 0.58,
+})
+local loaderRing2 = create("Frame", {
+	Parent = loadContent,
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.27),
+	Size = UDim2.fromOffset(214, 214),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	Rotation = 22,
+})
+create("UICorner", { Parent = loaderRing2, CornerRadius = UDim.new(1, 0) })
+create("UIStroke", {
+	Parent = loaderRing2,
+	Color = Color3.fromRGB(112, 204, 255),
+	Thickness = 1,
+	Transparency = 0.78,
 })
 
-local loaderCrystal = buildCrystal(loader, 96, true)
-loaderCrystal.root.Position = UDim2.fromScale(0.5, 0.34)
-loaderCrystal.root.Size = UDim2.fromOffset(96, 96)
+loaderCrystal = buildCrystal(loadContent, 112, true)
+loaderCrystal.root.Position = UDim2.fromScale(0.5, 0.27)
+loaderCrystal.root.Size = UDim2.fromOffset(112, 112)
+
+-- искры вокруг кристалла
+local loaderSparkles = {}
+for i, spec in ipairs({
+	{ 0.31, 0.16, 8, COLORS.accent2 },
+	{ 0.69, 0.21, 6, COLORS.pink },
+	{ 0.64, 0.39, 5, Color3.fromRGB(120, 210, 255) },
+	{ 0.34, 0.40, 4, Color3.fromRGB(255, 255, 255) },
+}) do
+	local spark = create("Frame", {
+		Parent = loadContent,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(spec[1], spec[2]),
+		Size = UDim2.fromOffset(spec[3], spec[3]),
+		BackgroundColor3 = spec[4],
+		BackgroundTransparency = 0.25,
+		BorderSizePixel = 0,
+		Rotation = 45,
+		ZIndex = 5,
+	})
+	create("UICorner", { Parent = spark, CornerRadius = UDim.new(0, 1) })
+	table.insert(loaderSparkles, { frame = spark, base = spec[3], phase = i * 1.7 })
+end
 
 local loadTitle = create("TextLabel", {
-	Parent = loader,
+	Parent = loadContent,
 	BackgroundTransparency = 1,
 	AnchorPoint = Vector2.new(0.5, 0.5),
-	Position = UDim2.fromScale(0.5, 0.48),
-	Size = UDim2.fromOffset(380, 52),
+	Position = UDim2.fromScale(0.5, 0.475),
+	Size = UDim2.fromOffset(440, 58),
 	Font = Enum.Font.GothamBlack,
 	Text = "AIMBOT",
-	TextSize = 40,
+	TextSize = 46,
 	TextColor3 = Color3.fromRGB(255, 255, 255),
+	ZIndex = 4,
 })
 create("UIGradient", {
 	Parent = loadTitle,
 	Rotation = 0,
 	Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.fromRGB(245, 240, 255)),
-		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(190, 156, 255)),
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(250, 246, 255)),
+		ColorSequenceKeypoint.new(0.45, Color3.fromRGB(204, 178, 255)),
 		ColorSequenceKeypoint.new(1, Color3.fromRGB(139, 108, 255)),
 	}),
 })
 
 create("TextLabel", {
-	Parent = loader,
+	Parent = loadContent,
 	BackgroundTransparency = 1,
 	AnchorPoint = Vector2.new(0.5, 0.5),
-	Position = UDim2.fromScale(0.5, 0.532),
-	Size = UDim2.fromOffset(380, 22),
+	Position = UDim2.fromScale(0.5, 0.535),
+	Size = UDim2.fromOffset(440, 22),
 	Font = Enum.Font.GothamBold,
-	Text = "P R I V A T E   S U I T E   •   v 7 . 1",
+	Text = "P R I V A T E   S U I T E   •   v 7 . 2",
 	TextSize = 10,
 	TextColor3 = COLORS.muted,
+	ZIndex = 4,
 })
 
-local loadStatus = create("TextLabel", {
-	Parent = loader,
+loadStatus = create("TextLabel", {
+	Parent = loadContent,
 	BackgroundTransparency = 1,
 	AnchorPoint = Vector2.new(0.5, 0.5),
-	Position = UDim2.fromScale(0.5, 0.59),
-	Size = UDim2.fromOffset(360, 22),
+	Position = UDim2.fromScale(0.5, 0.60),
+	Size = UDim2.fromOffset(420, 24),
 	Font = Enum.Font.Gotham,
 	Text = "Загрузка интерфейса...",
-	TextSize = 12,
-	TextColor3 = Color3.fromRGB(180, 176, 206),
+	TextSize = 13,
+	TextColor3 = Color3.fromRGB(186, 182, 214),
+	ZIndex = 4,
 })
 
 local progressTrack = create("Frame", {
-	Parent = loader,
+	Parent = loadContent,
 	AnchorPoint = Vector2.new(0.5, 0.5),
-	Position = UDim2.fromScale(0.5, 0.655),
-	Size = UDim2.fromOffset(320, 8),
+	Position = UDim2.fromScale(0.5, 0.675),
+	Size = UDim2.fromOffset(380, 8),
 	BackgroundColor3 = COLORS.panel2,
 	BorderSizePixel = 0,
+	ZIndex = 4,
 })
 create("UICorner", { Parent = progressTrack, CornerRadius = UDim.new(1, 0) })
 create("UIStroke", {
 	Parent = progressTrack,
 	Color = COLORS.panel3,
 	Thickness = 1,
-	Transparency = 0.45,
+	Transparency = 0.4,
 })
 
-local progressFill = create("Frame", {
+progressFill = create("Frame", {
 	Parent = progressTrack,
 	Size = UDim2.new(0, 0, 1, 0),
 	BackgroundColor3 = Color3.fromRGB(255, 255, 255),
 	BorderSizePixel = 0,
+	ClipsDescendants = true,
+	ZIndex = 5,
 })
 create("UICorner", { Parent = progressFill, CornerRadius = UDim.new(1, 0) })
 create("UIGradient", {
@@ -468,30 +605,89 @@ create("UIGradient", {
 		ColorSequenceKeypoint.new(1, COLORS.accent2),
 	}),
 })
+local progressShine = create("Frame", {
+	Parent = progressFill,
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.new(1, -18, 0.5, 0),
+	Size = UDim2.fromOffset(28, 8),
+	BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+	BackgroundTransparency = 0.25,
+	BorderSizePixel = 0,
+	ZIndex = 6,
+})
+create("UIGradient", {
+	Parent = progressShine,
+	Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.5, 0),
+		NumberSequenceKeypoint.new(1, 1),
+	}),
+})
 
-local percentLabel = create("TextLabel", {
-	Parent = loader,
+percentLabel = create("TextLabel", {
+	Parent = loadContent,
 	BackgroundTransparency = 1,
 	AnchorPoint = Vector2.new(0.5, 0.5),
-	Position = UDim2.fromScale(0.5, 0.705),
-	Size = UDim2.fromOffset(300, 24),
+	Position = UDim2.fromScale(0.5, 0.725),
+	Size = UDim2.fromOffset(300, 26),
 	Font = Enum.Font.GothamBold,
 	Text = "0%",
-	TextSize = 14,
+	TextSize = 15,
 	TextColor3 = COLORS.accent2,
+	ZIndex = 4,
 })
 
+-- нижняя полоска с модулями
+local loadChips = create("Frame", {
+	Parent = loadContent,
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.845),
+	Size = UDim2.fromOffset(460, 24),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	ZIndex = 4,
+})
+local chipNames = { "AIM", "TRIGGER", "ESP", "CHAMS" }
+for i, name in ipairs(chipNames) do
+	local chip = create("Frame", {
+		Parent = loadChips,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new((i - 0.5) / #chipNames, 0, 0.5, 0),
+		Size = UDim2.fromOffset(92, 22),
+		BackgroundColor3 = COLORS.panel,
+		BackgroundTransparency = 0.25,
+		BorderSizePixel = 0,
+		ZIndex = 4,
+	})
+	create("UICorner", { Parent = chip, CornerRadius = UDim.new(1, 0) })
+	create("UIStroke", { Parent = chip, Color = COLORS.panel3, Thickness = 1, Transparency = 0.45 })
+	create("TextLabel", {
+		Parent = chip,
+		BackgroundTransparency = 1,
+		Size = UDim2.fromScale(1, 1),
+		Font = Enum.Font.GothamBold,
+		Text = name,
+		TextSize = 8,
+		TextColor3 = COLORS.muted,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextYAlignment = Enum.TextYAlignment.Center,
+		ZIndex = 5,
+	})
+end
+
 create("TextLabel", {
-	Parent = loader,
+	Parent = loadContent,
 	BackgroundTransparency = 1,
 	AnchorPoint = Vector2.new(0.5, 0.5),
-	Position = UDim2.fromScale(0.5, 0.94),
-	Size = UDim2.fromOffset(360, 18),
+	Position = UDim2.fromScale(0.5, 0.93),
+	Size = UDim2.fromOffset(420, 18),
 	Font = Enum.Font.Gotham,
-	Text = "AIM  •  TRIGGER  •  ESP  •  CHAMS",
-	TextSize = 8,
+	Text = "Запуск защищённого интерфейса",
+	TextSize = 9,
 	TextColor3 = COLORS.muted2,
+	ZIndex = 4,
 })
+end
 
 --------------------------------------------------------------------------------
 -- ПЛАВАЮЩИЕ КНОПКИ БИНДОВ
@@ -667,6 +863,103 @@ local function createFloatingButton(feature)
 end
 
 --------------------------------------------------------------------------------
+-- ПРЕМИУМ-ГРАФИКА: СТЕКЛО, СВЕЧЕНИЕ, ФАКТУРА
+--------------------------------------------------------------------------------
+
+local function addSoftGlow(parent, pos, diameter, color, opacity, zIndex)
+	for i = 3, 1, -1 do
+		local k = i / 3
+		local d = math.floor(diameter * (0.5 + 0.5 * k))
+		local orb = create("Frame", {
+			Parent = parent,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(pos[1], pos[2]),
+			Size = UDim2.fromOffset(d, d),
+			BackgroundColor3 = color,
+			BackgroundTransparency = 1 - opacity * (0.16 + (1 - k) * 0.3),
+			BorderSizePixel = 0,
+			ZIndex = zIndex or 0,
+		})
+		create("UICorner", { Parent = orb, CornerRadius = UDim.new(1, 0) })
+	end
+end
+
+local function addGlassCard(frame, withAccent)
+	-- мягкий стеклянный градиент и блик по верхней кромке
+	create("UIGradient", {
+		Parent = frame,
+		Rotation = 118,
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+			ColorSequenceKeypoint.new(0.52, Color3.fromRGB(236, 232, 255)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(198, 188, 255)),
+		}),
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0),
+			NumberSequenceKeypoint.new(0.55, 0.12),
+			NumberSequenceKeypoint.new(1, 0.24),
+		}),
+	})
+	local topSheen = create("Frame", {
+		Parent = frame,
+		Position = UDim2.new(0, 9, 0, 0),
+		Size = UDim2.new(1, -18, 0, 1),
+		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+		BackgroundTransparency = 0.5,
+		BorderSizePixel = 0,
+		ZIndex = 1,
+	})
+	create("UIGradient", {
+		Parent = topSheen,
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.5, 0.15),
+			NumberSequenceKeypoint.new(1, 1),
+		}),
+	})
+	local bottomLine = create("Frame", {
+		Parent = frame,
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, 0),
+		Size = UDim2.new(1, -14, 0, 1),
+		BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+		BackgroundTransparency = 0.55,
+		BorderSizePixel = 0,
+		ZIndex = 1,
+	})
+	create("UIGradient", {
+		Parent = bottomLine,
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.5, 0.25),
+			NumberSequenceKeypoint.new(1, 1),
+		}),
+	})
+	if withAccent then
+		local sideGlow = create("Frame", {
+			Parent = frame,
+			Position = UDim2.fromOffset(0, 8),
+			Size = UDim2.new(0, 2, 1, -16),
+			BackgroundColor3 = COLORS.accent,
+			BackgroundTransparency = 0.15,
+			BorderSizePixel = 0,
+			ZIndex = 2,
+		})
+		create("UICorner", { Parent = sideGlow, CornerRadius = UDim.new(1, 0) })
+		create("UIGradient", {
+			Parent = sideGlow,
+			Rotation = 90,
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 1),
+				NumberSequenceKeypoint.new(0.35, 0),
+				NumberSequenceKeypoint.new(0.7, 0),
+				NumberSequenceKeypoint.new(1, 1),
+			}),
+		})
+	end
+end
+
+--------------------------------------------------------------------------------
 -- GUI МЕНЮ
 --------------------------------------------------------------------------------
 
@@ -743,6 +1036,87 @@ create("UIGradient", {
 	}),
 })
 
+-- Фон меню: тонкая техно-сетка, цветные RTX-пятна и световая кромка.
+-- Всё лежит под контентом (ZIndex 0-1) и обрезается скруглением меню.
+do
+	local grid = create("Frame", {
+		Parent = menu,
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ZIndex = 0,
+	})
+	for i = 1, 13 do
+		create("Frame", {
+			Parent = grid,
+			Position = UDim2.fromScale(i / 14, 0),
+			Size = UDim2.new(0, 1, 1, 0),
+			BackgroundColor3 = Color3.fromRGB(144, 126, 255),
+			BackgroundTransparency = 0.955,
+			BorderSizePixel = 0,
+			ZIndex = 0,
+		})
+	end
+	for i = 1, 8 do
+		create("Frame", {
+			Parent = grid,
+			Position = UDim2.fromScale(0, i / 9),
+			Size = UDim2.new(1, 0, 0, 1),
+			BackgroundColor3 = Color3.fromRGB(144, 126, 255),
+			BackgroundTransparency = 0.96,
+			BorderSizePixel = 0,
+			ZIndex = 0,
+		})
+	end
+
+	addSoftGlow(menu, { 0.72, 0.06 }, 360, COLORS.accent, 0.34, 1)
+	addSoftGlow(menu, { 0.96, 0.72 }, 300, COLORS.pink, 0.22, 1)
+	addSoftGlow(menu, { 0.12, 1.02 }, 260, Color3.fromRGB(52, 164, 255), 0.14, 1)
+
+	local topLine = create("Frame", {
+		Parent = menu,
+		Size = UDim2.new(1, 0, 0, 2),
+		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+		BorderSizePixel = 0,
+		ZIndex = 4,
+	})
+	create("UIGradient", {
+		Parent = topLine,
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, COLORS.accentDeep),
+			ColorSequenceKeypoint.new(0.42, COLORS.accent2),
+			ColorSequenceKeypoint.new(0.72, COLORS.pink),
+			ColorSequenceKeypoint.new(1, COLORS.accentDeep),
+		}),
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.25),
+			NumberSequenceKeypoint.new(0.5, 0),
+			NumberSequenceKeypoint.new(1, 0.35),
+		}),
+	})
+
+	local cornerShine = create("Frame", {
+		Parent = menu,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.2, 0.02),
+		Size = UDim2.new(0.75, 0, 0, 170),
+		BackgroundColor3 = Color3.fromRGB(210, 190, 255),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Rotation = -9,
+		ZIndex = 1,
+	})
+	create("UIGradient", {
+		Parent = cornerShine,
+		Rotation = 90,
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.9),
+			NumberSequenceKeypoint.new(0.5, 0.977),
+			NumberSequenceKeypoint.new(1, 1),
+		}),
+	})
+end
+
 local menuOpenTween = nil
 function setMenuVisible(shown)
 	menuOpenTween = nil
@@ -778,23 +1152,63 @@ do
 	})
 	create("UIScale", { Parent = crystalBtn, Scale = mobileScale })
 
+	local crystalHalo = create("Frame", {
+		Parent = crystalBtn,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.39),
+		Size = UDim2.fromOffset(76, 76),
+		BackgroundColor3 = COLORS.accent,
+		BackgroundTransparency = 0.88,
+		BorderSizePixel = 0,
+	})
+	create("UICorner", { Parent = crystalHalo, CornerRadius = UDim.new(1, 0) })
+
+	local crystalRing = create("Frame", {
+		Parent = crystalBtn,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.39),
+		Size = UDim2.fromOffset(64, 64),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Rotation = 45,
+	})
+	create("UICorner", { Parent = crystalRing, CornerRadius = UDim.new(1, 0) })
+	create("UIStroke", {
+		Parent = crystalRing,
+		Color = COLORS.accent2,
+		Thickness = 1,
+		Transparency = 0.55,
+	})
+
 	menuCrystal = buildCrystal(crystalBtn, 62, true)
 	menuCrystal.root.Position = UDim2.fromScale(0.5, 0.39)
 	menuCrystal.root.Size = UDim2.fromOffset(62, 62)
 
-	local menuBtnLabel = create("TextLabel", {
+	local labelPill = create("Frame", {
 		Parent = crystalBtn,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.5, 0, 0, 72),
+		Size = UDim2.fromOffset(56, 15),
+		BackgroundColor3 = COLORS.panel2,
+		BackgroundTransparency = 0.2,
+		BorderSizePixel = 0,
+	})
+	create("UICorner", { Parent = labelPill, CornerRadius = UDim.new(1, 0) })
+	create("UIStroke", { Parent = labelPill, Color = COLORS.accent, Thickness = 1, Transparency = 0.62 })
+
+	local menuBtnLabel = create("TextLabel", {
+		Parent = labelPill,
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(0, 63),
-		Size = UDim2.fromOffset(72, 16),
+		Size = UDim2.fromScale(1, 1),
 		Font = Enum.Font.GothamBold,
 		Text = "МЕНЮ",
-		TextSize = 9,
+		TextSize = 8,
 		TextColor3 = Color3.fromRGB(235, 230, 255),
 		TextStrokeColor3 = Color3.fromRGB(0, 0, 0),
-		TextStrokeTransparency = 0.35,
+		TextStrokeTransparency = 0.45,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextYAlignment = Enum.TextYAlignment.Center,
+		ZIndex = 2,
 	})
 
 	makeDraggableTap(crystalBtn, function()
@@ -812,57 +1226,78 @@ local titleBar = create("Frame", {
 	ZIndex = 2,
 })
 
-local brandCrystal = buildCrystal(titleBar, 32, false)
+local brandCrystal = buildCrystal(titleBar, 38, true)
 brandCrystal.root.AnchorPoint = Vector2.new(0, 0)
-brandCrystal.root.Position = UDim2.fromOffset(17, 14)
-brandCrystal.root.Size = UDim2.fromOffset(32, 32)
+brandCrystal.root.Position = UDim2.fromOffset(14, 11)
+brandCrystal.root.Size = UDim2.fromOffset(38, 38)
 brandCrystal.gem.Rotation = 45
 
-create("TextLabel", {
-	Parent = titleBar,
-	BackgroundTransparency = 1,
-	Position = UDim2.fromOffset(57, 12),
-	Size = UDim2.fromOffset(150, 22),
-	Font = Enum.Font.GothamBlack,
-	Text = "AIMBOT",
-	TextSize = 17,
-	TextColor3 = COLORS.text,
-	TextXAlignment = Enum.TextXAlignment.Left,
-	TextYAlignment = Enum.TextYAlignment.Center,
-})
+do
+	local brandText = create("TextLabel", {
+		Parent = titleBar,
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(59, 9),
+		Size = UDim2.fromOffset(150, 24),
+		Font = Enum.Font.GothamBlack,
+		Text = "AIMBOT",
+		TextSize = 19,
+		TextColor3 = COLORS.text,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Center,
+		ZIndex = 4,
+	})
+	create("UIGradient", {
+		Parent = brandText,
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+			ColorSequenceKeypoint.new(0.55, Color3.fromRGB(224, 210, 255)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(157, 126, 255)),
+		}),
+	})
+	create("TextLabel", {
+		Parent = titleBar,
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(60, 31),
+		Size = UDim2.fromOffset(300, 16),
+		Font = Enum.Font.GothamMedium,
+		Text = "P R I V A T E   S U I T E   •   v 7 . 2",
+		TextSize = 8,
+		TextColor3 = COLORS.muted,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Center,
+		ZIndex = 4,
+	})
+end
 
 local proBadge = create("Frame", {
 	Parent = titleBar,
-	Position = UDim2.fromOffset(129, 17),
-	Size = UDim2.fromOffset(33, 14),
-	BackgroundColor3 = COLORS.navActive,
+	Position = UDim2.fromOffset(137, 15),
+	Size = UDim2.fromOffset(36, 14),
+	BackgroundColor3 = Color3.fromRGB(255, 255, 255),
 	BorderSizePixel = 0,
+	ZIndex = 4,
 })
-create("UICorner", { Parent = proBadge, CornerRadius = UDim.new(0, 4) })
-create("UIStroke", { Parent = proBadge, Color = COLORS.accent, Thickness = 1, Transparency = 0.35 })
+create("UICorner", { Parent = proBadge, CornerRadius = UDim.new(0, 5) })
+create("UIGradient", {
+	Parent = proBadge,
+	Rotation = 35,
+	Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, COLORS.accentDeep),
+		ColorSequenceKeypoint.new(1, COLORS.accent2),
+	}),
+})
+create("UIStroke", { Parent = proBadge, Color = Color3.fromRGB(236, 226, 255), Thickness = 1, Transparency = 0.35 })
 create("TextLabel", {
 	Parent = proBadge,
 	BackgroundTransparency = 1,
 	Size = UDim2.fromScale(1, 1),
-	Font = Enum.Font.GothamBold,
+	Font = Enum.Font.GothamBlack,
 	Text = "PRO",
 	TextSize = 7,
-	TextColor3 = COLORS.accent2,
+	TextColor3 = Color3.fromRGB(255, 255, 255),
 	TextXAlignment = Enum.TextXAlignment.Center,
 	TextYAlignment = Enum.TextYAlignment.Center,
-})
-
-create("TextLabel", {
-	Parent = titleBar,
-	BackgroundTransparency = 1,
-	Position = UDim2.fromOffset(57, 33),
-	Size = UDim2.fromOffset(300, 14),
-	Font = Enum.Font.GothamMedium,
-	Text = "P R I V A T E   S U I T E   •   v 7 . 1",
-	TextSize = 8,
-	TextColor3 = COLORS.muted,
-	TextXAlignment = Enum.TextXAlignment.Left,
-	TextYAlignment = Enum.TextYAlignment.Center,
+	ZIndex = 5,
 })
 
 local statusPill = create("Frame", {
@@ -870,12 +1305,37 @@ local statusPill = create("Frame", {
 	AnchorPoint = Vector2.new(1, 0.5),
 	Position = UDim2.new(1, -50, 0.5, 0),
 	Size = UDim2.fromOffset(190, 28),
-	BackgroundColor3 = COLORS.panel,
-	BackgroundTransparency = 0.25,
+	BackgroundColor3 = COLORS.panel2,
+	BackgroundTransparency = 0.18,
 	BorderSizePixel = 0,
+	ZIndex = 4,
 })
 create("UICorner", { Parent = statusPill, CornerRadius = UDim.new(1, 0) })
-create("UIStroke", { Parent = statusPill, Color = COLORS.panel3, Thickness = 1, Transparency = 0.4 })
+create("UIGradient", {
+	Parent = statusPill,
+	Rotation = 20,
+	Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(184, 168, 255)),
+	}),
+	Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.08),
+		NumberSequenceKeypoint.new(1, 0.32),
+	}),
+})
+create("UIStroke", { Parent = statusPill, Color = COLORS.accent, Thickness = 1, Transparency = 0.62 })
+
+local statusHalo = create("Frame", {
+	Parent = statusPill,
+	AnchorPoint = Vector2.new(0, 0.5),
+	Position = UDim2.new(0, 14, 0.5, 0),
+	Size = UDim2.fromOffset(20, 20),
+	BackgroundColor3 = COLORS.accent,
+	BackgroundTransparency = 0.8,
+	BorderSizePixel = 0,
+	ZIndex = 4,
+})
+create("UICorner", { Parent = statusHalo, CornerRadius = UDim.new(1, 0) })
 
 local statusDot = create("Frame", {
 	Parent = statusPill,
@@ -884,14 +1344,16 @@ local statusDot = create("Frame", {
 	Size = UDim2.fromOffset(7, 7),
 	BackgroundColor3 = COLORS.success,
 	BorderSizePixel = 0,
+	ZIndex = 5,
 })
 create("UICorner", { Parent = statusDot, CornerRadius = UDim.new(1, 0) })
+create("UIStroke", { Parent = statusDot, Color = Color3.fromRGB(255, 255, 255), Thickness = 1, Transparency = 0.55 })
 
 local statusLabel = create("TextLabel", {
 	Parent = statusPill,
 	BackgroundTransparency = 1,
-	Position = UDim2.fromOffset(25, 0),
-	Size = UDim2.new(1, -34, 1, 0),
+	Position = UDim2.fromOffset(28, 0),
+	Size = UDim2.new(1, -38, 1, 0),
 	Font = Enum.Font.GothamBold,
 	Text = "Игрок найден",
 	TextSize = 9,
@@ -899,6 +1361,7 @@ local statusLabel = create("TextLabel", {
 	TextXAlignment = Enum.TextXAlignment.Left,
 	TextYAlignment = Enum.TextYAlignment.Center,
 	TextTruncate = Enum.TextTruncate.AtEnd,
+	ZIndex = 5,
 })
 
 local hideBtn = create("TextButton", {
@@ -913,30 +1376,55 @@ local hideBtn = create("TextButton", {
 	Font = Enum.Font.GothamBold,
 	TextSize = 14,
 	TextColor3 = COLORS.muted,
+	ZIndex = 4,
 })
 create("UICorner", { Parent = hideBtn, CornerRadius = UDim.new(0, 9) })
+create("UIGradient", {
+	Parent = hideBtn,
+	Rotation = 90,
+	Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0),
+		NumberSequenceKeypoint.new(1, 0.25),
+	}),
+})
 create("UIStroke", { Parent = hideBtn, Color = COLORS.panel3, Thickness = 1, Transparency = 0.45 })
 hideBtn.MouseEnter:Connect(function()
-	hideBtn.BackgroundColor3 = COLORS.navActive
+	TweenService:Create(hideBtn, TweenInfo.new(0.12), { BackgroundColor3 = COLORS.navActive }):Play()
 	hideBtn.TextColor3 = COLORS.text
 end)
 hideBtn.MouseLeave:Connect(function()
-	hideBtn.BackgroundColor3 = COLORS.panel2
+	TweenService:Create(hideBtn, TweenInfo.new(0.12), { BackgroundColor3 = COLORS.panel2 }):Play()
 	hideBtn.TextColor3 = COLORS.muted
 end)
 hideBtn.Activated:Connect(function()
 	setMenuVisible(false)
 end)
 
-create("Frame", {
-	Parent = menu,
-	Position = UDim2.fromOffset(0, HEADER_H - 1),
-	Size = UDim2.new(1, 0, 0, 1),
-	BackgroundColor3 = COLORS.panel3,
-	BackgroundTransparency = 0.45,
-	BorderSizePixel = 0,
-	ZIndex = 3,
-})
+do
+	local headerLine = create("Frame", {
+		Parent = menu,
+		Position = UDim2.fromOffset(0, HEADER_H - 1),
+		Size = UDim2.new(1, 0, 0, 1),
+		BackgroundColor3 = COLORS.accent,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ZIndex = 3,
+	})
+	create("UIGradient", {
+		Parent = headerLine,
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, COLORS.accentDeep),
+			ColorSequenceKeypoint.new(0.45, COLORS.accent2),
+			ColorSequenceKeypoint.new(0.7, COLORS.pink),
+			ColorSequenceKeypoint.new(1, COLORS.accentDeep),
+		}),
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.58),
+			NumberSequenceKeypoint.new(0.5, 0.22),
+			NumberSequenceKeypoint.new(1, 0.62),
+		}),
+	})
+end
 
 -- Перетаскивание меню за заголовок
 local menuDragging = false
@@ -1031,14 +1519,33 @@ end
 
 local function addSection(page, title)
 	local y = takeY(page, SECTION_H, 2)
-	create("Frame", {
+	local marker = create("Frame", {
 		Parent = page.frame,
-		Position = UDim2.fromOffset(PAGE_PAD + 1, y + 9),
-		Size = UDim2.fromOffset(3, 12),
+		Position = UDim2.fromOffset(PAGE_PAD + 1, y + 8),
+		Size = UDim2.fromOffset(3, 14),
+		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+		BorderSizePixel = 0,
+		ZIndex = 4,
+	})
+	create("UICorner", { Parent = marker, CornerRadius = UDim.new(1, 0) })
+	create("UIGradient", {
+		Parent = marker,
+		Rotation = 90,
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, COLORS.accent2),
+			ColorSequenceKeypoint.new(1, COLORS.accentDeep),
+		}),
+	})
+	local markerGlow = create("Frame", {
+		Parent = page.frame,
+		Position = UDim2.fromOffset(PAGE_PAD - 2, y + 5),
+		Size = UDim2.fromOffset(9, 20),
 		BackgroundColor3 = COLORS.accent,
+		BackgroundTransparency = 0.82,
 		BorderSizePixel = 0,
 		ZIndex = 3,
 	})
+	create("UICorner", { Parent = markerGlow, CornerRadius = UDim.new(1, 0) })
 	create("TextLabel", {
 		Parent = page.frame,
 		BackgroundTransparency = 1,
@@ -1047,10 +1554,27 @@ local function addSection(page, title)
 		Font = Enum.Font.GothamBold,
 		Text = title,
 		TextSize = 10,
-		TextColor3 = Color3.fromRGB(168, 160, 206),
+		TextColor3 = Color3.fromRGB(190, 182, 228),
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextYAlignment = Enum.TextYAlignment.Center,
+		ZIndex = 4,
+	})
+	local divider = create("Frame", {
+		Parent = page.frame,
+		Position = UDim2.new(0, PAGE_PAD, 0, y + 27),
+		Size = UDim2.new(1, -PAGE_PAD * 2, 0, 1),
+		BackgroundColor3 = COLORS.panel3,
+		BackgroundTransparency = 0.45,
+		BorderSizePixel = 0,
 		ZIndex = 3,
+	})
+	create("UIGradient", {
+		Parent = divider,
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.1),
+			NumberSequenceKeypoint.new(0.5, 0.5),
+			NumberSequenceKeypoint.new(1, 1),
+		}),
 	})
 end
 
@@ -1068,16 +1592,25 @@ local function addHint(page, text, height)
 	})
 	create("UICorner", { Parent = box, CornerRadius = UDim.new(0, 11) })
 	create("UIStroke", { Parent = box, Color = COLORS.panel3, Thickness = 1, Transparency = 0.5 })
+	addGlassCard(box, false)
 	local accentBar = create("Frame", {
 		Parent = box,
 		Position = UDim2.fromOffset(0, 10),
 		Size = UDim2.fromOffset(3, math.max(10, h - 20)),
 		BackgroundColor3 = COLORS.accent,
-		BackgroundTransparency = 0.15,
+		BackgroundTransparency = 0.05,
 		BorderSizePixel = 0,
 		ZIndex = 4,
 	})
 	create("UICorner", { Parent = accentBar, CornerRadius = UDim.new(1, 0) })
+	create("UIGradient", {
+		Parent = accentBar,
+		Rotation = 90,
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, COLORS.accent2),
+			ColorSequenceKeypoint.new(1, COLORS.accentDeep),
+		}),
+	})
 	create("TextLabel", {
 		Parent = box,
 		BackgroundTransparency = 1,
@@ -1108,6 +1641,7 @@ local function addButton(page, labelText, buttonText, onClick)
 	create("UICorner", { Parent = row, CornerRadius = UDim.new(0, 11) })
 	local rowStroke = create("UIStroke", { Parent = row, Color = COLORS.panel3, Thickness = 1, Transparency = 0.55 })
 	bindHover(row, COLORS.panel, COLORS.panel2, rowStroke, COLORS.accent)
+	addGlassCard(row, true)
 
 	create("TextLabel", {
 		Parent = row,
@@ -1138,7 +1672,16 @@ local function addButton(page, labelText, buttonText, onClick)
 		ZIndex = 4,
 	})
 	create("UICorner", { Parent = btn, CornerRadius = UDim.new(0, 8) })
-	create("UIStroke", { Parent = btn, Color = COLORS.accent, Thickness = 1, Transparency = 0.2 })
+	create("UIGradient", {
+		Parent = btn,
+		Rotation = 20,
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(236, 226, 255)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(190, 170, 255)),
+		}),
+	})
+	create("UIStroke", { Parent = btn, Color = Color3.fromRGB(214, 198, 255), Thickness = 1, Transparency = 0.25 })
 	btn.MouseEnter:Connect(function()
 		TweenService:Create(btn, TweenInfo.new(0.12), { BackgroundColor3 = COLORS.accent }):Play()
 	end)
@@ -1166,15 +1709,27 @@ local function addInfoBox(page, height)
 	})
 	create("UICorner", { Parent = box, CornerRadius = UDim.new(0, 11) })
 	create("UIStroke", { Parent = box, Color = COLORS.panel3, Thickness = 1, Transparency = 0.4 })
+	addGlassCard(box, false)
 	local glowLine = create("Frame", {
 		Parent = box,
 		Position = UDim2.fromOffset(12, 0),
-		Size = UDim2.fromOffset(46, 2),
+		Size = UDim2.fromOffset(64, 2),
 		BackgroundColor3 = COLORS.accent,
 		BorderSizePixel = 0,
 		ZIndex = 4,
 	})
 	create("UICorner", { Parent = glowLine, CornerRadius = UDim.new(1, 0) })
+	create("UIGradient", {
+		Parent = glowLine,
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, COLORS.accent2),
+			ColorSequenceKeypoint.new(1, COLORS.accentDeep),
+		}),
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0),
+			NumberSequenceKeypoint.new(1, 1),
+		}),
+	})
 	local label = create("TextLabel", {
 		Parent = box,
 		BackgroundTransparency = 1,
@@ -1208,6 +1763,7 @@ local function addToggle(page, labelText, key, short, bindable)
 	create("UICorner", { Parent = row, CornerRadius = UDim.new(0, 11) })
 	local rowStroke = create("UIStroke", { Parent = row, Color = COLORS.panel3, Thickness = 1, Transparency = 0.55 })
 	bindHover(row, COLORS.panel, COLORS.panel2, rowStroke, COLORS.accent)
+	addGlassCard(row, true)
 
 	create("TextLabel", {
 		Parent = row,
@@ -1235,6 +1791,16 @@ local function addToggle(page, labelText, key, short, bindable)
 		ZIndex = 4,
 	})
 	create("UICorner", { Parent = stateBtn, CornerRadius = UDim.new(1, 0) })
+	local stateGradient = create("UIGradient", {
+		Parent = stateBtn,
+		Rotation = 25,
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, COLORS.accentDeep),
+			ColorSequenceKeypoint.new(0.55, COLORS.accent),
+			ColorSequenceKeypoint.new(1, COLORS.accent2),
+		}),
+		Enabled = false,
+	})
 	local stateStroke = create("UIStroke", {
 		Parent = stateBtn,
 		Color = COLORS.panel3,
@@ -1252,6 +1818,26 @@ local function addToggle(page, labelText, key, short, bindable)
 		ZIndex = 5,
 	})
 	create("UICorner", { Parent = knob, CornerRadius = UDim.new(1, 0) })
+	create("UIGradient", {
+		Parent = knob,
+		Rotation = 90,
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(208, 200, 236)),
+		}),
+	})
+	create("UIStroke", { Parent = knob, Color = Color3.fromRGB(255, 255, 255), Thickness = 1, Transparency = 0.35 })
+	local knobHalo = create("Frame", {
+		Parent = stateBtn,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0, 11, 0.5, 0),
+		Size = UDim2.fromOffset(24, 24),
+		BackgroundColor3 = COLORS.accent2,
+		BackgroundTransparency = 0.9,
+		BorderSizePixel = 0,
+		ZIndex = 4,
+	})
+	create("UICorner", { Parent = knobHalo, CornerRadius = UDim.new(1, 0) })
 
 	local feature = {
 		id = key,
@@ -1272,7 +1858,12 @@ local function addToggle(page, labelText, key, short, bindable)
 			Position = active and UDim2.new(1, -19, 0.5, 0) or UDim2.new(0, 3, 0.5, 0),
 			BackgroundColor3 = active and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(160, 158, 184),
 		}):Play()
-		stateStroke.Color = active and COLORS.accent2 or COLORS.panel3
+		TweenService:Create(knobHalo, info, {
+			Position = active and UDim2.new(1, -11, 0.5, 0) or UDim2.new(0, 11, 0.5, 0),
+			BackgroundTransparency = active and 0.68 or 0.9,
+		}):Play()
+		stateGradient.Enabled = active
+		stateStroke.Color = active and Color3.fromRGB(226, 214, 255) or COLORS.panel3
 		stateStroke.Transparency = active and 0.25 or 0.5
 		if feature.updateFloat then
 			feature.updateFloat()
@@ -1357,6 +1948,7 @@ local function addSelector(page, labelText, key, options)
 	create("UICorner", { Parent = row, CornerRadius = UDim.new(0, 11) })
 	local rowStroke = create("UIStroke", { Parent = row, Color = COLORS.panel3, Thickness = 1, Transparency = 0.55 })
 	bindHover(row, COLORS.panel, COLORS.panel2, rowStroke, COLORS.accent)
+	addGlassCard(row, true)
 
 	create("TextLabel", {
 		Parent = row,
@@ -1387,6 +1979,18 @@ local function addSelector(page, labelText, key, options)
 		ZIndex = 4,
 	})
 	create("UICorner", { Parent = btn, CornerRadius = UDim.new(0, 8) })
+	create("UIGradient", {
+		Parent = btn,
+		Rotation = 20,
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(214, 204, 255)),
+		}),
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.04),
+			NumberSequenceKeypoint.new(1, 0.28),
+		}),
+	})
 	local btnStroke = create("UIStroke", { Parent = btn, Color = COLORS.panel3, Thickness = 1, Transparency = 0.35 })
 	btn.MouseEnter:Connect(function()
 		TweenService:Create(btn, TweenInfo.new(0.12), { BackgroundColor3 = COLORS.navActive }):Play()
@@ -1434,6 +2038,7 @@ local function addSlider(page, labelText, min, max, key, unit)
 	create("UICorner", { Parent = row, CornerRadius = UDim.new(0, 11) })
 	local rowStroke = create("UIStroke", { Parent = row, Color = COLORS.panel3, Thickness = 1, Transparency = 0.55 })
 	bindHover(row, COLORS.panel, COLORS.panel2, rowStroke, COLORS.accent)
+	addGlassCard(row, true)
 
 	create("TextLabel", {
 		Parent = row,
@@ -1511,6 +2116,14 @@ local function addSlider(page, labelText, min, max, key, unit)
 	})
 	create("UICorner", { Parent = bar, CornerRadius = UDim.new(1, 0) })
 	create("UIStroke", { Parent = bar, Color = COLORS.panel3, Thickness = 1, Transparency = 0.5 })
+	create("UIGradient", {
+		Parent = bar,
+		Rotation = 90,
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.15),
+			NumberSequenceKeypoint.new(1, 0.35),
+		}),
+	})
 
 	local fill = create("Frame", {
 		Parent = bar,
@@ -1540,6 +2153,27 @@ local function addSlider(page, labelText, min, max, key, unit)
 	})
 	create("UICorner", { Parent = knob, CornerRadius = UDim.new(1, 0) })
 	create("UIStroke", { Parent = knob, Color = COLORS.accent2, Thickness = 2, Transparency = 0.25 })
+	local knobHalo = create("Frame", {
+		Parent = knob,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromScale(1.85, 1.85),
+		BackgroundColor3 = COLORS.accent2,
+		BackgroundTransparency = 0.78,
+		BorderSizePixel = 0,
+		ZIndex = 4,
+	})
+	create("UICorner", { Parent = knobHalo, CornerRadius = UDim.new(1, 0) })
+	local knobCore = create("Frame", {
+		Parent = knob,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromScale(0.45, 0.45),
+		BackgroundColor3 = COLORS.accent,
+		BorderSizePixel = 0,
+		ZIndex = 7,
+	})
+	create("UICorner", { Parent = knobCore, CornerRadius = UDim.new(1, 0) })
 
 	local function setValue(v)
 		v = math.clamp(v, min, max)
@@ -1637,7 +2271,7 @@ addToggle(aimPage, "Стрелять по ботам / NPC", "triggerNpcs", "TNP
 addToggle(aimPage, "Не стрелять по союзникам", "triggerTeamCheck", "TTEAM", true)
 addToggle(aimPage, "Только в зоне видимости", "triggerVisible", "TVIS", true)
 addSelector(aimPage, "Способ выстрела", "triggerMode", {
-	{ value = "auto", text = "Авто (все способы)" },
+	{ value = "auto", text = "Авто (безопасно для джойстика)" },
 	{ value = "mouse", text = "Мышь executor" },
 	{ value = "vim", text = "VIM (вирт. клик)" },
 	{ value = "touch", text = "Touch (моб. кнопка)" },
@@ -1729,7 +2363,7 @@ finishPage(chamsPage)
 local helpPage = newPage()
 addSection(helpPage, "КАК ПОЛЬЗОВАТЬСЯ")
 addHint(helpPage, "АИМБОТ: включи «Аимбот» во вкладке АИМ. «Аим всегда» уже включён — наведение работает без удержания кнопок. В режиме «Авто» скрипт сам переводит камеру в Scriptable и удерживает CFrame, поэтому аим работает даже в играх со своей камерой (Rivals и подобных).", 72)
-addHint(helpPage, "ТРИГГЕР БОТ: стреляет только когда противник реально под прицелом (в радиусе «Радиус прицела», по умолчанию 14 px от центра). «Авто» использует мышь executor'а, VIM-клик, VirtualUser/VirtualInput и Tool:Activate — без тач-касаний, чтобы не ломать джойстик. Если на телефоне не стреляет, попробуй режим Touch.", 76)
+addHint(helpPage, "ТРИГГЕР БОТ: стреляет только когда противник реально под прицелом (в радиусе «Радиус прицела», по умолчанию 14 px от центра). «Авто» использует мышь executor'а/VIM, а пока палец на экране (джойстик) — только Tool:Activate, чтобы не перехватывать сенсор. Если на телефоне не стреляет, попробуй режим Touch.", 78)
 addHint(helpPage, "ЕСЛИ АИМ НЕ РАБОТАЕТ: 1) открой диагностику внизу вкладки АИМ — там видно количество целей, метод, доступные способы ввода и статус триггера; 2) выбери метод «Scriptable (фикс камеры)»; 3) нажми «Проверка камеры»; 4) увеличь FOV и дистанцию; 5) в пустом плейсе без игроков и NPC цели нет.", 82)
 addHint(helpPage, "МЕТОДЫ АИМА: «Авто» — Scriptable-камера для игр с собственной камерой; «Scriptable» — принудительно; «Камера» — обычный CFrame; «Мышь» — эмуляция движения мыши; «Тело» — поворот персонажа. Скорость аима выбирается режимом: Очень низкая / Низкая / Средняя / Высокая / Максимальная.", 72)
 addHint(helpPage, "ESP: рисует боксы, имена, здоровье, дистанцию и трассеры поверх игры. По умолчанию видно сквозь стены; «Только в зоне видимости» скрывает цели за укрытиями. Работает для игроков и NPC.", 54)
@@ -1763,11 +2397,18 @@ local sideBg = create("Frame", {
 create("UIGradient", {
 	Parent = sideBg,
 	Rotation = 90,
+	Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(24, 20, 46)),
+		ColorSequenceKeypoint.new(0.55, Color3.fromRGB(14, 13, 27)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(9, 9, 18)),
+	}),
 	Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.1),
-		NumberSequenceKeypoint.new(1, 0.35),
+		NumberSequenceKeypoint.new(0, 0.04),
+		NumberSequenceKeypoint.new(1, 0.28),
 	}),
 })
+addSoftGlow(sideBg, { 0.2, 0.06 }, 190, COLORS.accent, 0.26, 1)
+addSoftGlow(sideBg, { 0.85, 0.94 }, 170, Color3.fromRGB(86, 170, 255), 0.14, 1)
 
 local sidebar = create("Frame", {
 	Parent = menu,
@@ -1777,14 +2418,25 @@ local sidebar = create("Frame", {
 	ZIndex = 2,
 })
 
-create("Frame", {
-	Parent = sidebar,
-	Position = UDim2.fromOffset(SIDEBAR_W - 1, 0),
-	Size = UDim2.fromOffset(1, sideHeight),
-	BackgroundColor3 = COLORS.panel3,
-	BackgroundTransparency = 0.5,
-	BorderSizePixel = 0,
-})
+do
+	local sideDivider = create("Frame", {
+		Parent = sidebar,
+		Position = UDim2.fromOffset(SIDEBAR_W - 1, 0),
+		Size = UDim2.fromOffset(1, sideHeight),
+		BackgroundColor3 = COLORS.accent,
+		BorderSizePixel = 0,
+	})
+	create("UIGradient", {
+		Parent = sideDivider,
+		Rotation = 90,
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.45),
+			NumberSequenceKeypoint.new(0.35, 0.58),
+			NumberSequenceKeypoint.new(0.75, 0.8),
+			NumberSequenceKeypoint.new(1, 1),
+		}),
+	})
+end
 
 create("TextLabel", {
 	Parent = sidebar,
@@ -1805,12 +2457,18 @@ local function selectTab(id)
 		tab.active = active
 		tab.page.Visible = active
 		tab.button.BackgroundColor3 = active and COLORS.navActive or COLORS.panel
-		tab.button.BackgroundTransparency = active and 0 or 1
-		tab.buttonStroke.Color = active and COLORS.accent or COLORS.panel3
-		tab.buttonStroke.Transparency = active and 0.35 or 1
+		tab.button.BackgroundTransparency = active and 0.06 or 1
+		tab.buttonStroke.Color = active and COLORS.accent2 or COLORS.panel3
+		tab.buttonStroke.Transparency = active and 0.4 or 1
+		if tab.gradient then
+			tab.gradient.Enabled = active
+		end
+		if tab.glow then
+			tab.glow.Visible = active
+		end
 		tab.bar.Visible = active
-		tab.label.TextColor3 = active and COLORS.text or COLORS.muted
-		tab.badge.BackgroundColor3 = active and COLORS.accent or COLORS.panel2
+		tab.label.TextColor3 = active and Color3.fromRGB(255, 255, 255) or COLORS.muted
+		tab.badge.BackgroundColor3 = active and Color3.fromRGB(255, 255, 255) or COLORS.panel2
 		tab.badgeLabel.TextColor3 = active and Color3.fromRGB(255, 255, 255) or COLORS.muted
 		if active then
 			tab.page.CanvasPosition = Vector2.new(0, 0)
@@ -1831,7 +2489,34 @@ for i, tab in ipairs(tabs) do
 		ZIndex = 3,
 	})
 	create("UICorner", { Parent = btn, CornerRadius = UDim.new(0, 10) })
+	local btnGradient = create("UIGradient", {
+		Parent = btn,
+		Rotation = 25,
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+			ColorSequenceKeypoint.new(0.55, Color3.fromRGB(230, 220, 255)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(180, 160, 255)),
+		}),
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0),
+			NumberSequenceKeypoint.new(1, 0.25),
+		}),
+		Enabled = false,
+	})
 	local btnStroke = create("UIStroke", { Parent = btn, Color = COLORS.panel3, Thickness = 1, Transparency = 1 })
+
+	local tabGlow = create("Frame", {
+		Parent = btn,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0, 34, 0.5, 0),
+		Size = UDim2.fromOffset(58, 38),
+		BackgroundColor3 = COLORS.accent,
+		BackgroundTransparency = 0.8,
+		BorderSizePixel = 0,
+		Visible = false,
+		ZIndex = 2,
+	})
+	create("UICorner", { Parent = tabGlow, CornerRadius = UDim.new(1, 0) })
 
 	local bar = create("Frame", {
 		Parent = btn,
@@ -1840,9 +2525,17 @@ for i, tab in ipairs(tabs) do
 		BackgroundColor3 = COLORS.accent2,
 		BorderSizePixel = 0,
 		Visible = false,
-		ZIndex = 5,
+		ZIndex = 6,
 	})
 	create("UICorner", { Parent = bar, CornerRadius = UDim.new(1, 0) })
+	create("UIGradient", {
+		Parent = bar,
+		Rotation = 90,
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+			ColorSequenceKeypoint.new(1, COLORS.accent),
+		}),
+	})
 
 	local badge = create("Frame", {
 		Parent = btn,
@@ -1854,6 +2547,18 @@ for i, tab in ipairs(tabs) do
 		ZIndex = 4,
 	})
 	create("UICorner", { Parent = badge, CornerRadius = UDim.new(0, 7) })
+	create("UIGradient", {
+		Parent = badge,
+		Rotation = 35,
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(176, 158, 255)),
+		}),
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0),
+			NumberSequenceKeypoint.new(1, 0.25),
+		}),
+	})
 
 	local badgeLabel = create("TextLabel", {
 		Parent = badge,
@@ -1884,6 +2589,8 @@ for i, tab in ipairs(tabs) do
 
 	tab.button = btn
 	tab.buttonStroke = btnStroke
+	tab.gradient = btnGradient
+	tab.glow = tabGlow
 	tab.bar = bar
 	tab.label = label
 	tab.badge = badge
@@ -1920,7 +2627,8 @@ local sideTip = create("Frame", {
 	ZIndex = 3,
 })
 create("UICorner", { Parent = sideTip, CornerRadius = UDim.new(0, 10) })
-create("UIStroke", { Parent = sideTip, Color = COLORS.panel3, Thickness = 1, Transparency = 0.5 })
+create("UIStroke", { Parent = sideTip, Color = COLORS.accent, Thickness = 1, Transparency = 0.72 })
+addGlassCard(sideTip, false)
 create("TextLabel", {
 	Parent = sideTip,
 	BackgroundTransparency = 1,
@@ -1958,21 +2666,31 @@ local footer = create("Frame", {
 	BackgroundTransparency = 1,
 	ZIndex = 3,
 })
-create("Frame", {
-	Parent = footer,
-	Position = UDim2.fromOffset(0, 0),
-	Size = UDim2.new(1, 0, 0, 1),
-	BackgroundColor3 = COLORS.panel3,
-	BackgroundTransparency = 0.45,
-	BorderSizePixel = 0,
-})
+do
+	local footerLine = create("Frame", {
+		Parent = footer,
+		Position = UDim2.fromOffset(0, 0),
+		Size = UDim2.new(1, 0, 0, 1),
+		BackgroundColor3 = COLORS.accent,
+		BorderSizePixel = 0,
+	})
+	create("UIGradient", {
+		Parent = footerLine,
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.62),
+			NumberSequenceKeypoint.new(0.45, 0.35),
+			NumberSequenceKeypoint.new(0.75, 0.55),
+			NumberSequenceKeypoint.new(1, 0.85),
+		}),
+	})
+end
 create("TextLabel", {
 	Parent = footer,
 	BackgroundTransparency = 1,
 	Position = UDim2.fromOffset(18, 0),
 	Size = UDim2.new(1, -290, 1, 0),
 	Font = Enum.Font.GothamBold,
-	Text = "AIMBOT SUITE  •  v7.1",
+	Text = "AIMBOT SUITE  •  v7.2",
 	TextSize = 8,
 	TextColor3 = COLORS.muted2,
 	TextXAlignment = Enum.TextXAlignment.Left,
@@ -2039,9 +2757,16 @@ RunService.RenderStepped:Connect(function()
 		end
 	end
 	if loaderCrystal and loaderCrystal.root and loaderCrystal.root.Parent then
-		loaderCrystal.root.Rotation = math.sin(t * 1.2) * 5
+		loaderCrystal.root.Rotation = math.sin(t * 1.15) * 6
+		loaderCrystal.root.Position = UDim2.new(0.5, 0, 0.27, math.sin(t * 1.6) * 4)
 		if loaderCrystal.glow then
 			loaderCrystal.glow.BackgroundTransparency = 0.8 + math.sin(t * 2.4) * 0.05
+			if loaderCrystal.glow.UIStroke then
+				loaderCrystal.glow.UIStroke.Transparency = 0.74 + math.sin(t * 2.4) * 0.07
+			end
+		end
+		if loaderCrystal.shine then
+			loaderCrystal.shine.BackgroundTransparency = 0.24 + math.sin(t * 2.0) * 0.08
 		end
 	end
 end)
@@ -2992,9 +3717,9 @@ end
 --------------------------------------------------------------------------------
 
 local AIM_SPEED_ALPHA = {
-	verylow = 0.12,
-	low = 0.24,
-	medium = 0.42,
+	verylow = 0.14,
+	low = 0.28,
+	medium = 0.45,
 	high = 0.62,
 	max = 0.9,
 }
@@ -3377,6 +4102,8 @@ local aimAppliedLastFrame = false
 local cameraBlockScore = 0
 local pendingAimCF = nil
 local pendingAimTime = 0
+local aimCurrentCF = nil
+local lastAimFrameTime = nil
 
 -- Принудительный Scriptable-режим камеры (для игр, которые перезаписывают
 -- CFrame камеры каждый кадр). Позиция камеры следует за персонажем через
@@ -3427,6 +4154,8 @@ local function activateScriptableCamera(cam)
 		return false
 	end
 	scriptableActive = true
+	aimCurrentCF = cam.CFrame
+	lastAimFrameTime = os.clock()
 	return true
 end
 
@@ -3437,6 +4166,8 @@ local function releaseScriptableCamera(cam)
 	scriptableActive = false
 	scriptableOffset = nil
 	pendingAimCF = nil
+	aimCurrentCF = nil
+	lastAimFrameTime = nil
 	if cam and savedCameraType ~= nil then
 		pcall(function()
 			if cam.CameraType == Enum.CameraType.Scriptable then
@@ -3493,6 +4224,37 @@ end
 local lastTriggerFire = 0
 local triggerDiag = { state = "выкл", method = "-", targetName = nil }
 
+-- Отслеживаем активные касания экрана. Пока палец на джойстике (или на любом
+-- другом элементе управления), «Авто»-триггер не инжектит мышь/VIM-клики:
+-- именно они на Android перехватывали сенсор и блокировали движение.
+local activeTouches = {}
+local function releaseTrackedTouch(input)
+	activeTouches[input] = nil
+end
+UserInputService.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.Touch then
+		activeTouches[input] = true
+		input.Changed:Connect(function()
+			if input.UserInputState == Enum.UserInputState.End or input.UserInputState == Enum.UserInputState.Cancel then
+				releaseTrackedTouch(input)
+			end
+		end)
+	end
+end)
+UserInputService.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.Touch then
+		releaseTrackedTouch(input)
+	end
+end)
+UserInputService.InputChanged:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.Touch and (input.UserInputState == Enum.UserInputState.End or input.UserInputState == Enum.UserInputState.Cancel) then
+		releaseTrackedTouch(input)
+	end
+end)
+local function isTouchActive()
+	return next(activeTouches) ~= nil
+end
+
 local function fireCurrentTool()
 	local character = player.Character
 	local fired = false
@@ -3547,13 +4309,17 @@ local function clickVim(pos)
 	if not vimClickFn then
 		return false
 	end
-	local downOk = pcall(vimClickFn, VIM, pos.X, pos.Y, 0, true, game, 0)
+	local gui = game
+	local downOk = pcall(vimClickFn, VIM, pos.X, pos.Y, 0, true, gui, 0)
 	if not downOk then
-		downOk = pcall(vimClickFn, VIM, pos.X, pos.Y, 0, true, playerGui, 0)
+		gui = playerGui
+		downOk = pcall(vimClickFn, VIM, pos.X, pos.Y, 0, true, gui, 0)
 	end
-	pcall(vimClickFn, VIM, pos.X, pos.Y, 0, false, game, 0)
-	pcall(vimClickFn, VIM, pos.X, pos.Y, 0, false, playerGui, 0)
-	return downOk
+	if downOk then
+		pcall(vimClickFn, VIM, pos.X, pos.Y, 0, false, gui, 0)
+		return true
+	end
+	return false
 end
 
 local function clickVirtualUser(pos)
@@ -3655,15 +4421,28 @@ local function clickTouch()
 	return false
 end
 
+local function safeActivateFallback()
+	if fireCurrentTool() then
+		return "активация"
+	end
+	return nil
+end
+
 local function fireByMode(mode, pos)
 	if mode == "activate" then
 		return fireCurrentTool() and "активация" or nil
 	end
-	if mode == "vim" then
-		return clickVim(pos) and "VIM" or nil
-	end
 	if mode == "touch" then
 		return clickTouch() and "Touch" or nil
+	end
+	-- Любые синтетические клики (мышь/VIM/VirtualUser) опасны, пока палец
+	-- пользователя на экране: на Android они перехватывают сенсор и блокируют
+	-- джойстик. В этот момент разрешаем только Tool:Activate.
+	if isTouchActive() then
+		return safeActivateFallback()
+	end
+	if mode == "vim" then
+		return clickVim(pos) and "VIM" or nil
 	end
 	if mode == "virtualuser" then
 		return clickVirtualUser(pos) and "VirtualUser" or nil
@@ -3677,30 +4456,15 @@ local function fireByMode(mode, pos)
 		end
 		return nil
 	end
-	-- auto: только «мышиные» способы, без тач-инъекций — они перехватывают
-	-- касания и ломают джойстик на телефоне. Touch остаётся отдельным режимом.
-	local used = {}
+	-- auto: строго один способ за выстрел. Без активных касаний — родной клик
+	-- executor'а, затем VIM, и только потом Tool:Activate.
 	if clickExecutor() then
-		table.insert(used, "мышь")
+		return "мышь"
 	end
 	if clickVim(pos) then
-		table.insert(used, "VIM")
+		return "VIM"
 	end
-	if clickVirtualUser(pos) then
-		table.insert(used, "VU")
-	end
-	if clickVirtualInput(pos) then
-		table.insert(used, "VI")
-	end
-	if #used == 0 then
-		if fireCurrentTool() then
-			table.insert(used, "активация")
-		end
-	end
-	if #used > 0 then
-		return table.concat(used, "+")
-	end
-	return nil
+	return safeActivateFallback()
 end
 
 -- Триггер стреляет только когда противник реально под прицелом:
@@ -4052,6 +4816,7 @@ RunService:BindToRenderStep(AIM_BIND_NAME, Enum.RenderPriority.Last.Value, funct
 
 			if doCamera then
 				local camPos = cam.CFrame.Position
+				local baseRotation = cam.CFrame.Rotation
 				if scriptableActive then
 					local root = getLocalRoot()
 					if root and scriptableOffset then
@@ -4060,19 +4825,35 @@ RunService:BindToRenderStep(AIM_BIND_NAME, Enum.RenderPriority.Last.Value, funct
 						end)
 						if okBase and basePos then
 							camPos = basePos
-							cam.CFrame = CFrame.new(camPos) * cam.CFrame.Rotation
 						end
+					end
+					-- Собственное состояние поворота камеры: не читаем cam.CFrame,
+					-- которую игра может перезаписать между кадрами. Иначе на
+					-- низкой/средней скорости наведение дёргалось/срывалось.
+					if aimCurrentCF then
+						baseRotation = aimCurrentCF.Rotation
 					end
 				end
 				if (aimPoint - camPos).Magnitude > 0.05 then
 					local desired = CFrame.lookAt(camPos, aimPoint)
+					local nowT = os.clock()
+					local dt = math.clamp(nowT - (lastAimFrameTime or nowT), 1 / 240, 1 / 15)
+					lastAimFrameTime = nowT
 					local alpha = math.clamp(getAimAlpha(), 0.02, 1)
-					local newCF = cam.CFrame:Lerp(desired, alpha)
+					local frameAlpha = 1 - (1 - alpha) ^ (dt * 60)
+					local baseCF
+					if scriptableActive then
+						baseCF = CFrame.new(camPos) * baseRotation
+					else
+						baseCF = cam.CFrame
+					end
+					local newCF = baseCF:Lerp(desired, frameAlpha)
+					aimCurrentCF = newCF
 					cam.CFrame = newCF
 					lastAimLook = newCF.LookVector
 					aimAppliedLastFrame = true
 					pendingAimCF = newCF
-					pendingAimTime = os.clock()
+					pendingAimTime = nowT
 				end
 			end
 
