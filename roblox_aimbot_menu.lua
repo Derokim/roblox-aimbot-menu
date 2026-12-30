@@ -1,5 +1,9 @@
 --[[
     AIMBOT + ESP + CHAMS + MENU + LOADING SCREEN + MOBILE BINDS (LocalScript)
+    v7.3 — мобильный триггер без PC-ввода: на телефоне «Авто» больше не
+           отправляет мышь/VIM-клики (они ломали TouchGui), а использует
+           Tool:Activate / кнопку огня / безопасный Touch. Плавный аим,
+           адаптивный экран загрузки и ультра-премиум меню из v7.2.
     v7.2 — триггер не блокирует джойстик (защита активных касаний), плавный
            стабильный аим на низкой/средней скорости, адаптивный экран загрузки
            без обрезки, ультра-премиум меню с RTX-свечением и 3D-деталями.
@@ -552,7 +556,7 @@ create("TextLabel", {
 	Position = UDim2.fromScale(0.5, 0.535),
 	Size = UDim2.fromOffset(440, 22),
 	Font = Enum.Font.GothamBold,
-	Text = "P R I V A T E   S U I T E   •   v 7 . 2",
+	Text = "P R I V A T E   S U I T E   •   v 7 . 3",
 	TextSize = 10,
 	TextColor3 = COLORS.muted,
 	ZIndex = 4,
@@ -1260,7 +1264,7 @@ do
 		Position = UDim2.fromOffset(60, 31),
 		Size = UDim2.fromOffset(300, 16),
 		Font = Enum.Font.GothamMedium,
-		Text = "P R I V A T E   S U I T E   •   v 7 . 2",
+		Text = "P R I V A T E   S U I T E   •   v 7 . 3",
 		TextSize = 8,
 		TextColor3 = COLORS.muted,
 		TextXAlignment = Enum.TextXAlignment.Left,
@@ -2271,7 +2275,7 @@ addToggle(aimPage, "Стрелять по ботам / NPC", "triggerNpcs", "TNP
 addToggle(aimPage, "Не стрелять по союзникам", "triggerTeamCheck", "TTEAM", true)
 addToggle(aimPage, "Только в зоне видимости", "triggerVisible", "TVIS", true)
 addSelector(aimPage, "Способ выстрела", "triggerMode", {
-	{ value = "auto", text = "Авто (безопасно для джойстика)" },
+	{ value = "auto", text = "Авто (мобильный / ПК)" },
 	{ value = "mouse", text = "Мышь executor" },
 	{ value = "vim", text = "VIM (вирт. клик)" },
 	{ value = "touch", text = "Touch (моб. кнопка)" },
@@ -2363,7 +2367,7 @@ finishPage(chamsPage)
 local helpPage = newPage()
 addSection(helpPage, "КАК ПОЛЬЗОВАТЬСЯ")
 addHint(helpPage, "АИМБОТ: включи «Аимбот» во вкладке АИМ. «Аим всегда» уже включён — наведение работает без удержания кнопок. В режиме «Авто» скрипт сам переводит камеру в Scriptable и удерживает CFrame, поэтому аим работает даже в играх со своей камерой (Rivals и подобных).", 72)
-addHint(helpPage, "ТРИГГЕР БОТ: стреляет только когда противник реально под прицелом (в радиусе «Радиус прицела», по умолчанию 14 px от центра). «Авто» использует мышь executor'а/VIM, а пока палец на экране (джойстик) — только Tool:Activate, чтобы не перехватывать сенсор. Если на телефоне не стреляет, попробуй режим Touch.", 78)
+addHint(helpPage, "ТРИГГЕР БОТ: стреляет только когда противник реально под прицелом (в радиусе «Радиус прицела», по умолчанию 14 px от центра). На телефоне «Авто» не использует PC-мышь/VIM (они ломают джойстик): сначала Tool:Activate, затем кнопка огня через firesignal/getconnections, затем безопасный Touch с уникальным id. На ПК «Авто» работает через мышь executor'а/VIM.", 86)
 addHint(helpPage, "ЕСЛИ АИМ НЕ РАБОТАЕТ: 1) открой диагностику внизу вкладки АИМ — там видно количество целей, метод, доступные способы ввода и статус триггера; 2) выбери метод «Scriptable (фикс камеры)»; 3) нажми «Проверка камеры»; 4) увеличь FOV и дистанцию; 5) в пустом плейсе без игроков и NPC цели нет.", 82)
 addHint(helpPage, "МЕТОДЫ АИМА: «Авто» — Scriptable-камера для игр с собственной камерой; «Scriptable» — принудительно; «Камера» — обычный CFrame; «Мышь» — эмуляция движения мыши; «Тело» — поворот персонажа. Скорость аима выбирается режимом: Очень низкая / Низкая / Средняя / Высокая / Максимальная.", 72)
 addHint(helpPage, "ESP: рисует боксы, имена, здоровье, дистанцию и трассеры поверх игры. По умолчанию видно сквозь стены; «Только в зоне видимости» скрывает цели за укрытиями. Работает для игроков и NPC.", 54)
@@ -2690,7 +2694,7 @@ create("TextLabel", {
 	Position = UDim2.fromOffset(18, 0),
 	Size = UDim2.new(1, -290, 1, 0),
 	Font = Enum.Font.GothamBold,
-	Text = "AIMBOT SUITE  •  v7.2",
+	Text = "AIMBOT SUITE  •  v7.3",
 	TextSize = 8,
 	TextColor3 = COLORS.muted2,
 	TextXAlignment = Enum.TextXAlignment.Left,
@@ -4223,55 +4227,163 @@ end
 
 local lastTriggerFire = 0
 local triggerDiag = { state = "выкл", method = "-", targetName = nil }
+local TrigSafe = {}
 
--- Отслеживаем активные касания экрана. Пока палец на джойстике (или на любом
--- другом элементе управления), «Авто»-триггер не инжектит мышь/VIM-клики:
--- именно они на Android перехватывали сенсор и блокировали движение.
-local activeTouches = {}
-local function releaseTrackedTouch(input)
-	activeTouches[input] = nil
-end
-UserInputService.InputBegan:Connect(function(input)
-	if input.UserInputType == Enum.UserInputType.Touch then
-		activeTouches[input] = true
-		input.Changed:Connect(function()
-			if input.UserInputState == Enum.UserInputState.End or input.UserInputState == Enum.UserInputState.Cancel then
-				releaseTrackedTouch(input)
-			end
-		end)
+do
+	-- firesignal / getconnections из executor'а: активация кнопки огня без
+	-- инъекций ввода, поэтому TouchGui и джойстик не затрагиваются.
+	local firesignalFn = nil
+	local getconnectionsFn = nil
+	local function pick(getter)
+		local ok, fn = pcall(getter)
+		if ok and type(fn) == "function" then
+			return fn
+		end
+		return nil
 	end
-end)
-UserInputService.InputEnded:Connect(function(input)
-	if input.UserInputType == Enum.UserInputType.Touch then
-		releaseTrackedTouch(input)
+	for _, getter in ipairs({
+		function() return firesignal end,
+		function() return getgenv and getgenv().firesignal end,
+		function() return getglobal and getglobal().firesignal end,
+	}) do
+		firesignalFn = pick(getter)
+		if firesignalFn then break end
 	end
-end)
-UserInputService.InputChanged:Connect(function(input)
-	if input.UserInputType == Enum.UserInputType.Touch and (input.UserInputState == Enum.UserInputState.End or input.UserInputState == Enum.UserInputState.Cancel) then
-		releaseTrackedTouch(input)
+	for _, getter in ipairs({
+		function() return getconnections end,
+		function() return getgenv and getgenv().getconnections end,
+		function() return getglobal and getglobal().getconnections end,
+	}) do
+		getconnectionsFn = pick(getter)
+		if getconnectionsFn then break end
 	end
-end)
-local function isTouchActive()
-	return next(activeTouches) ~= nil
-end
 
-local function fireCurrentTool()
-	local character = player.Character
-	local fired = false
-	if not character then
-		return false
+	local function getSignalConnections(signal)
+		if not getconnectionsFn or not signal then
+			return nil
+		end
+		local ok, conns = pcall(getconnectionsFn, signal)
+		if ok and type(conns) == "table" then
+			return conns
+		end
+		return nil
 	end
-	for _, child in ipairs(character:GetChildren()) do
-		if child:IsA("Tool") then
-			local ok = pcall(function()
-				child:Activate()
+
+	local function invokeSignalConnections(conns)
+		if not conns then
+			return false
+		end
+		local fired = false
+		for _, conn in ipairs(conns) do
+			local okFn, fn = pcall(function()
+				return conn.Function
 			end)
-			if ok then
+			if not okFn or type(fn) ~= "function" then
+				okFn, fn = pcall(function()
+					return conn.func
+				end)
+			end
+			if okFn and type(fn) == "function" then
+				pcall(fn)
 				fired = true
 			end
 		end
+		return fired
 	end
-	return fired
+
+	local function fireGuiButton(btn)
+		if not btn or not btn.Parent then
+			return false
+		end
+		local connsA = getSignalConnections(btn.Activated)
+		local connsC = getSignalConnections(btn.MouseButton1Click)
+		local hasA = connsA == nil or #connsA > 0
+		local hasC = connsC == nil or #connsC > 0
+		if not hasA and not hasC then
+			return false
+		end
+		if firesignalFn then
+			if hasA then
+				local ok = pcall(firesignalFn, btn.Activated)
+				if ok then
+					return true
+				end
+			end
+			if hasC then
+				local ok = pcall(firesignalFn, btn.MouseButton1Click)
+				if ok then
+					return true
+				end
+			end
+		end
+		if invokeSignalConnections(connsA) then
+			return true
+		end
+		if invokeSignalConnections(connsC) then
+			return true
+		end
+		return false
+	end
+
+	local function toolHasActivatedHandler(tool)
+		local conns = getSignalConnections(tool.Activated)
+		if conns == nil then
+			return true
+		end
+		return #conns > 0
+	end
+
+	local function fireCurrentTool()
+		local character = player.Character
+		local fired = false
+		if not character then
+			return false
+		end
+		for _, child in ipairs(character:GetChildren()) do
+			if child:IsA("Tool") and toolHasActivatedHandler(child) then
+				local ok = pcall(function()
+					child:Activate()
+				end)
+				if ok then
+					fired = true
+				end
+			end
+		end
+		return fired
+	end
+
+	-- Отслеживаем активные касания экрана: пока палец на джойстике, никаких
+	-- синтетических кликов мыши/VIM (на всякий случай, для ручных режимов).
+	local activeTouches = {}
+	local function releaseTrackedTouch(input)
+		activeTouches[input] = nil
+	end
+	UserInputService.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.Touch then
+			activeTouches[input] = true
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End or input.UserInputState == Enum.UserInputState.Cancel then
+					releaseTrackedTouch(input)
+				end
+			end)
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.Touch then
+			releaseTrackedTouch(input)
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.Touch and (input.UserInputState == Enum.UserInputState.End or input.UserInputState == Enum.UserInputState.Cancel) then
+			releaseTrackedTouch(input)
+		end
+	end)
+
+	TrigSafe.isTouchActive = function()
+		return next(activeTouches) ~= nil
+	end
+	TrigSafe.fireCurrentTool = fireCurrentTool
+	TrigSafe.fireGuiButton = fireGuiButton
 end
 
 local function getClickPosition()
@@ -4381,14 +4493,21 @@ local function findTouchFireButton()
 	end
 	for _, root in ipairs(roots) do
 		for _, d in ipairs(root:GetDescendants()) do
-			if d:IsA("GuiButton") then
-				local n = string.lower(d.Name)
-				if string.find(n, "fire", 1, true)
-					or string.find(n, "shoot", 1, true)
-					or string.find(n, "attack", 1, true)
-					or string.find(n, "weapon", 1, true) then
-					touchButtonCache = d
-					return d
+			if d:IsA("GuiButton") and d.Visible then
+				local okSize, absSize = pcall(function()
+					return d.AbsoluteSize
+				end)
+				if (not okSize) or (absSize.X > 4 and absSize.Y > 4) then
+					local n = string.lower(d.Name)
+					if string.find(n, "fire", 1, true)
+						or string.find(n, "shoot", 1, true)
+						or string.find(n, "attack", 1, true)
+						or string.find(n, "weapon", 1, true)
+						or string.find(n, "gun", 1, true)
+						or string.find(n, "trigger", 1, true) then
+						touchButtonCache = d
+						return d
+					end
 				end
 			end
 		end
@@ -4421,16 +4540,42 @@ local function clickTouch()
 	return false
 end
 
-local function safeActivateFallback()
-	if fireCurrentTool() then
-		return "активация"
+do
+	local function safeActivateFallback()
+		if TrigSafe.fireCurrentTool() then
+			return "активация"
+		end
+		return nil
 	end
-	return nil
+
+	local function isMobileDevice()
+		return UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+	end
+
+	-- Мобильный выстрел без PC-мыши: Tool:Activate -> кнопка огня через
+	-- firesignal/getconnections -> безопасный Touch с уникальным id.
+	local function mobileFireFallback()
+		if TrigSafe.fireCurrentTool() then
+			return "активация"
+		end
+		local btn = findTouchFireButton()
+		if btn and TrigSafe.fireGuiButton(btn) then
+			return "кнопка"
+		end
+		if clickTouch() then
+			return "Touch"
+		end
+		return nil
+	end
+
+	TrigSafe.safeActivateFallback = safeActivateFallback
+	TrigSafe.isMobileDevice = isMobileDevice
+	TrigSafe.mobileFireFallback = mobileFireFallback
 end
 
 local function fireByMode(mode, pos)
 	if mode == "activate" then
-		return fireCurrentTool() and "активация" or nil
+		return TrigSafe.fireCurrentTool() and "активация" or nil
 	end
 	if mode == "touch" then
 		return clickTouch() and "Touch" or nil
@@ -4438,8 +4583,8 @@ local function fireByMode(mode, pos)
 	-- Любые синтетические клики (мышь/VIM/VirtualUser) опасны, пока палец
 	-- пользователя на экране: на Android они перехватывают сенсор и блокируют
 	-- джойстик. В этот момент разрешаем только Tool:Activate.
-	if isTouchActive() then
-		return safeActivateFallback()
+	if TrigSafe.isTouchActive() then
+		return TrigSafe.safeActivateFallback()
 	end
 	if mode == "vim" then
 		return clickVim(pos) and "VIM" or nil
@@ -4456,15 +4601,20 @@ local function fireByMode(mode, pos)
 		end
 		return nil
 	end
-	-- auto: строго один способ за выстрел. Без активных касаний — родной клик
-	-- executor'а, затем VIM, и только потом Tool:Activate.
+	-- auto: на телефоне PC-ввод (mouse1click / VIM MouseButtonEvent) ломает
+	-- TouchGui и блокирует джойстик, поэтому там он не используется вообще.
+	if TrigSafe.isMobileDevice() then
+		return TrigSafe.mobileFireFallback()
+	end
+	-- auto на ПК: строго один способ за выстрел — родной клик executor'а,
+	-- затем VIM, и только потом Tool:Activate.
 	if clickExecutor() then
 		return "мышь"
 	end
 	if clickVim(pos) then
 		return "VIM"
 	end
-	return safeActivateFallback()
+	return TrigSafe.safeActivateFallback()
 end
 
 -- Триггер стреляет только когда противник реально под прицелом:
