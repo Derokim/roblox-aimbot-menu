@@ -1,12 +1,14 @@
 --[[
     AIMBOT + ESP + CHAMS + MENU + LOADING SCREEN + MOBILE BINDS (LocalScript)
+    v7.0 — Scriptable-камера для Rivals, триггер через все способы ввода,
+           ESP сквозь стены, чамы Highlight + 3D-боксы, премиум-меню и 3D-кристалл.
 
     Куда вставить:
         Roblox Studio -> StarterPlayer -> StarterPlayerScripts -> LocalScript
 
     Управление:
         Аимбот работает всегда, пока включён (режим "Аим всегда" включён по умолчанию).
-        RightShift — скрыть/показать меню (на телефоне — фиолетовая кнопка "МЕНЮ").
+        RightShift — скрыть/показать меню (на телефоне — фиолетовый 3D-кристалл).
         "БИНД" в строке — появляется круглая плавающая кнопка функции.
         Плавающую кнопку можно перетаскивать, тап — включить/выключить.
 
@@ -27,11 +29,11 @@ local playerGui = player:WaitForChild("PlayerGui")
 -- РАЗМЕРЫ И АДАПТАЦИЯ ПОД ТЕЛЕФОН
 --------------------------------------------------------------------------------
 
-local MENU_W = 640
-local MENU_H = 420
-local SIDEBAR_W = 150
-local HEADER_H = 46
-local FOOTER_H = 22
+local MENU_W = 664
+local MENU_H = 456
+local SIDEBAR_W = 168
+local HEADER_H = 60
+local FOOTER_H = 28
 
 local function getViewportSize()
 	local cam = Workspace.CurrentCamera
@@ -47,7 +49,7 @@ local function getMobileScale()
 		return 1
 	end
 	local vp = getViewportSize()
-	return math.clamp(math.min((vp.X * 0.86) / MENU_W, (vp.Y * 0.74) / MENU_H, 1.45), 0.85, 1.45)
+	return math.clamp(math.min((vp.X * 0.88) / MENU_W, (vp.Y * 0.76) / MENU_H, 1.4), 0.8, 1.4)
 end
 
 local mobileScale = getMobileScale()
@@ -82,11 +84,11 @@ local CONFIG = {
 	aimTeamCheck = false,
 	aimVisibleCheck = false,
 	aimNpcs = true, -- аимить NPC (полезно в плейсах без других игроков)
-	aimMethod = "auto", -- "auto" | "camera" | "mouse" | "body"
+	aimMethod = "auto", -- "auto" | "scriptable" | "camera" | "mouse" | "body"
 	aimFovCircle = true,
 	aimFov = 450, -- радиус в пикселях экрана; 450 покрывает большую часть телефона
 	aimSmoothness = 12, -- 2..20 (больше = быстрее)
-	aimDistance = 1500,
+	aimDistance = 3000,
 	aimPrediction = 0, -- 0..100
 
 	-- ТРИГГЕР БОТ
@@ -94,9 +96,9 @@ local CONFIG = {
 	triggerNpcs = true, -- стрелять и по ботам/NPC
 	triggerTeamCheck = false,
 	triggerVisible = false, -- стрелять только когда цель не за стеной
-	triggerMode = "auto", -- "auto" | "mouse" | "activate"
-	triggerFov = 60, -- радиус вокруг прицела в пикселях
-	triggerDistance = 700,
+	triggerMode = "auto", -- "auto" | "mouse" | "vim" | "touch" | "virtualuser" | "activate"
+	triggerFov = 90, -- радиус вокруг прицела в пикселях
+	triggerDistance = 1500,
 	triggerCooldown = 110, -- мс между выстрелами
 
 	-- ESP
@@ -111,8 +113,8 @@ local CONFIG = {
 	espTracerFrom = "bottom", -- "bottom" | "center"
 	espColor = "purple", -- "purple" | "red" | "green" | "cyan" | "yellow" | "white" | "team"
 	espVisible = false, -- только видимые (без стен)
-	espIgnoreTeam = true,
-	espDistance = 600,
+	espIgnoreTeam = false,
+	espDistance = 3000,
 
 	-- ЧАМСЫ
 	chamsEnabled = false,
@@ -122,9 +124,10 @@ local CONFIG = {
 	chamsFill = 55, -- 0..100 (100 = плотная заливка)
 	chamsOutline = true,
 	chamsWalls = true, -- видно сквозь стены
-	chamsIgnoreTeam = true,
+	chamsBoxes = true, -- объёмные боксы на частях (работают даже если Highlight не отображается)
+	chamsIgnoreTeam = false,
 	chamsSelf = false,
-	chamsDistance = 800,
+	chamsDistance = 2000,
 
 	-- КЛАВИШИ
 	aimKey = Enum.UserInputType.MouseButton2, -- удерживать, если "Аим всегда" выключен
@@ -132,17 +135,25 @@ local CONFIG = {
 }
 
 local COLORS = {
-	bg = Color3.fromRGB(15, 15, 20),
-	panel = Color3.fromRGB(25, 25, 34),
-	panel2 = Color3.fromRGB(36, 36, 50),
-	navActive = Color3.fromRGB(40, 31, 68),
-	accent = Color3.fromRGB(124, 92, 255),
-	text = Color3.fromRGB(240, 240, 250),
-	muted = Color3.fromRGB(138, 138, 160),
-	track = Color3.fromRGB(44, 44, 58),
-	switchOff = Color3.fromRGB(52, 52, 68),
-	bindOn = Color3.fromRGB(46, 200, 120),
-	bindOff = Color3.fromRGB(24, 24, 32),
+	bg = Color3.fromRGB(9, 9, 15),
+	bg2 = Color3.fromRGB(14, 13, 24),
+	panel = Color3.fromRGB(20, 19, 32),
+	panel2 = Color3.fromRGB(29, 27, 46),
+	panel3 = Color3.fromRGB(40, 37, 62),
+	navActive = Color3.fromRGB(45, 34, 86),
+	accent = Color3.fromRGB(139, 108, 255),
+	accent2 = Color3.fromRGB(190, 156, 255),
+	accentDeep = Color3.fromRGB(89, 56, 218),
+	pink = Color3.fromRGB(208, 134, 255),
+	text = Color3.fromRGB(245, 244, 255),
+	muted = Color3.fromRGB(150, 148, 178),
+	muted2 = Color3.fromRGB(99, 97, 126),
+	track = Color3.fromRGB(37, 35, 57),
+	switchOff = Color3.fromRGB(45, 43, 67),
+	bindOn = Color3.fromRGB(40, 202, 130),
+	bindOff = Color3.fromRGB(19, 19, 30),
+	success = Color3.fromRGB(72, 230, 150),
+	danger = Color3.fromRGB(255, 95, 120),
 }
 
 local CHAMS_COLORS = {
@@ -167,6 +178,144 @@ local function create(className, props)
 	return inst
 end
 
+-- Объёмный кристалл из слоёв: свечение, тёмная грань-толщина, основной
+-- бриллиант с градиентом, внутренняя площадка, линии огранки и блик.
+local function buildCrystal(parent, size, withGlow)
+	local root = create("Frame", {
+		Parent = parent,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(size, size),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+	})
+
+	local glow = nil
+	if withGlow then
+		glow = create("Frame", {
+			Parent = root,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromOffset(math.floor(size * 1.32), math.floor(size * 1.32)),
+			BackgroundColor3 = COLORS.accent,
+			BackgroundTransparency = 0.84,
+			BorderSizePixel = 0,
+		})
+		create("UICorner", { Parent = glow, CornerRadius = UDim.new(1, 0) })
+		create("UIStroke", {
+			Parent = glow,
+			Color = COLORS.accent2,
+			Thickness = math.max(1, size * 0.045),
+			Transparency = 0.78,
+		})
+	end
+
+	local diamondSize = math.floor(size * 0.66)
+	local thickness = create("Frame", {
+		Parent = root,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.5, math.floor(size * 0.06), 0.5, math.floor(size * 0.07)),
+		Size = UDim2.fromOffset(diamondSize, diamondSize),
+		BackgroundColor3 = Color3.fromRGB(44, 22, 108),
+		BorderSizePixel = 0,
+		Rotation = 45,
+	})
+	create("UICorner", { Parent = thickness, CornerRadius = UDim.new(0, math.max(4, math.floor(size * 0.11))) })
+	create("UIGradient", {
+		Parent = thickness,
+		Rotation = 50,
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(92, 58, 200)),
+			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(40, 20, 104)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(18, 10, 52)),
+		}),
+	})
+
+	local gem = create("Frame", {
+		Parent = root,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.5, -math.floor(size * 0.02), 0.5, -math.floor(size * 0.03)),
+		Size = UDim2.fromOffset(diamondSize, diamondSize),
+		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+		BorderSizePixel = 0,
+		Rotation = 45,
+		ClipsDescendants = true,
+	})
+	create("UICorner", { Parent = gem, CornerRadius = UDim.new(0, math.max(4, math.floor(size * 0.11))) })
+	create("UIGradient", {
+		Parent = gem,
+		Rotation = 52,
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(247, 244, 255)),
+			ColorSequenceKeypoint.new(0.16, Color3.fromRGB(205, 186, 255)),
+			ColorSequenceKeypoint.new(0.4, Color3.fromRGB(145, 112, 255)),
+			ColorSequenceKeypoint.new(0.63, Color3.fromRGB(99, 62, 232)),
+			ColorSequenceKeypoint.new(0.84, Color3.fromRGB(56, 30, 142)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(25, 13, 72)),
+		}),
+	})
+	create("UIStroke", {
+		Parent = gem,
+		Color = Color3.fromRGB(235, 226, 255),
+		Thickness = math.max(1, size * 0.025),
+		Transparency = 0.28,
+	})
+
+	-- линии огранки (в локальных осях ромба идут по диагоналям)
+	for _, rot in ipairs({ 45, -45 }) do
+		create("Frame", {
+			Parent = gem,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.new(1.45, 0, 0, 1),
+			BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+			BackgroundTransparency = 0.62,
+			BorderSizePixel = 0,
+			Rotation = rot,
+		})
+	end
+
+	-- внутренняя площадка (table facet)
+	local tableFacet = create("Frame", {
+		Parent = gem,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromScale(0.46, 0.46),
+		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+		BackgroundTransparency = 0.9,
+		BorderSizePixel = 0,
+	})
+	create("UICorner", { Parent = tableFacet, CornerRadius = UDim.new(0, math.max(2, math.floor(size * 0.04))) })
+	create("UIStroke", {
+		Parent = tableFacet,
+		Color = Color3.fromRGB(245, 240, 255),
+		Thickness = 1,
+		Transparency = 0.36,
+	})
+
+	-- глянцевый блик в верхней грани
+	local shine = create("Frame", {
+		Parent = gem,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.27, 0.25),
+		Size = UDim2.fromScale(0.34, 0.13),
+		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+		BackgroundTransparency = 0.24,
+		BorderSizePixel = 0,
+		Rotation = -12,
+	})
+	create("UICorner", { Parent = shine, CornerRadius = UDim.new(1, 0) })
+	create("UIGradient", {
+		Parent = shine,
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0),
+			NumberSequenceKeypoint.new(1, 1),
+		}),
+	})
+
+	return { root = root, gem = gem, glow = glow, shine = shine }
+end
+
 --------------------------------------------------------------------------------
 -- LOADING SCREEN
 --------------------------------------------------------------------------------
@@ -175,71 +324,170 @@ local loadingGui = create("ScreenGui", {
 	Name = "AimbotLoading",
 	ResetOnSpawn = false,
 	IgnoreGuiInset = true,
-	DisplayOrder = 100,
+	DisplayOrder = 20000,
 	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 	Parent = playerGui,
 })
 
 local loader = create("CanvasGroup", {
 	Parent = loadingGui,
-	BackgroundColor3 = Color3.fromRGB(10, 10, 14),
+	BackgroundColor3 = Color3.fromRGB(255, 255, 255),
 	BorderSizePixel = 0,
 	Size = UDim2.fromScale(1, 1),
 	GroupTransparency = 0,
 })
+create("UIGradient", {
+	Parent = loader,
+	Rotation = 90,
+	Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(12, 10, 24)),
+		ColorSequenceKeypoint.new(0.55, Color3.fromRGB(8, 8, 15)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(5, 5, 10)),
+	}),
+})
 
-create("TextLabel", {
+-- мягкое фиолетовое свечение на фоне
+local loadGlowA = create("Frame", {
+	Parent = loader,
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.22, 0.18),
+	Size = UDim2.fromOffset(520, 520),
+	BackgroundColor3 = COLORS.accent,
+	BackgroundTransparency = 0,
+	BorderSizePixel = 0,
+})
+create("UICorner", { Parent = loadGlowA, CornerRadius = UDim.new(1, 0) })
+create("UIGradient", {
+	Parent = loadGlowA,
+	Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.82),
+		NumberSequenceKeypoint.new(0.5, 0.93),
+		NumberSequenceKeypoint.new(1, 1),
+	}),
+})
+
+local loadGlowB = create("Frame", {
+	Parent = loader,
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.82, 0.82),
+	Size = UDim2.fromOffset(460, 460),
+	BackgroundColor3 = COLORS.pink,
+	BackgroundTransparency = 0,
+	BorderSizePixel = 0,
+})
+create("UICorner", { Parent = loadGlowB, CornerRadius = UDim.new(1, 0) })
+create("UIGradient", {
+	Parent = loadGlowB,
+	Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.85),
+		NumberSequenceKeypoint.new(0.5, 0.94),
+		NumberSequenceKeypoint.new(1, 1),
+	}),
+})
+
+local loaderCrystal = buildCrystal(loader, 96, true)
+loaderCrystal.root.Position = UDim2.fromScale(0.5, 0.34)
+loaderCrystal.root.Size = UDim2.fromOffset(96, 96)
+
+local loadTitle = create("TextLabel", {
 	Parent = loader,
 	BackgroundTransparency = 1,
 	AnchorPoint = Vector2.new(0.5, 0.5),
-	Position = UDim2.fromScale(0.5, 0.42),
-	Size = UDim2.fromOffset(320, 52),
+	Position = UDim2.fromScale(0.5, 0.48),
+	Size = UDim2.fromOffset(380, 52),
 	Font = Enum.Font.GothamBlack,
 	Text = "AIMBOT",
 	TextSize = 40,
-	TextColor3 = COLORS.accent,
+	TextColor3 = Color3.fromRGB(255, 255, 255),
+})
+create("UIGradient", {
+	Parent = loadTitle,
+	Rotation = 0,
+	Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(245, 240, 255)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(190, 156, 255)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(139, 108, 255)),
+	}),
 })
 
 create("TextLabel", {
 	Parent = loader,
 	BackgroundTransparency = 1,
 	AnchorPoint = Vector2.new(0.5, 0.5),
-	Position = UDim2.fromScale(0.5, 0.475),
-	Size = UDim2.fromOffset(320, 24),
+	Position = UDim2.fromScale(0.5, 0.532),
+	Size = UDim2.fromOffset(380, 22),
+	Font = Enum.Font.GothamBold,
+	Text = "P R I V A T E   S U I T E   •   v 7 . 0",
+	TextSize = 10,
+	TextColor3 = COLORS.muted,
+})
+
+local loadStatus = create("TextLabel", {
+	Parent = loader,
+	BackgroundTransparency = 1,
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.59),
+	Size = UDim2.fromOffset(360, 22),
 	Font = Enum.Font.Gotham,
 	Text = "Загрузка интерфейса...",
-	TextSize = 14,
-	TextColor3 = COLORS.muted,
+	TextSize = 12,
+	TextColor3 = Color3.fromRGB(180, 176, 206),
 })
 
 local progressTrack = create("Frame", {
 	Parent = loader,
 	AnchorPoint = Vector2.new(0.5, 0.5),
-	Position = UDim2.fromScale(0.5, 0.54),
-	Size = UDim2.fromOffset(300, 8),
+	Position = UDim2.fromScale(0.5, 0.655),
+	Size = UDim2.fromOffset(320, 8),
 	BackgroundColor3 = COLORS.panel2,
 	BorderSizePixel = 0,
 })
 create("UICorner", { Parent = progressTrack, CornerRadius = UDim.new(1, 0) })
+create("UIStroke", {
+	Parent = progressTrack,
+	Color = COLORS.panel3,
+	Thickness = 1,
+	Transparency = 0.45,
+})
 
 local progressFill = create("Frame", {
 	Parent = progressTrack,
 	Size = UDim2.new(0, 0, 1, 0),
-	BackgroundColor3 = COLORS.accent,
+	BackgroundColor3 = Color3.fromRGB(255, 255, 255),
 	BorderSizePixel = 0,
 })
 create("UICorner", { Parent = progressFill, CornerRadius = UDim.new(1, 0) })
+create("UIGradient", {
+	Parent = progressFill,
+	Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, COLORS.accentDeep),
+		ColorSequenceKeypoint.new(0.55, COLORS.accent),
+		ColorSequenceKeypoint.new(1, COLORS.accent2),
+	}),
+})
 
 local percentLabel = create("TextLabel", {
 	Parent = loader,
 	BackgroundTransparency = 1,
 	AnchorPoint = Vector2.new(0.5, 0.5),
-	Position = UDim2.fromScale(0.5, 0.6),
+	Position = UDim2.fromScale(0.5, 0.705),
 	Size = UDim2.fromOffset(300, 24),
-	Font = Enum.Font.GothamMedium,
+	Font = Enum.Font.GothamBold,
 	Text = "0%",
-	TextSize = 16,
-	TextColor3 = COLORS.text,
+	TextSize = 14,
+	TextColor3 = COLORS.accent2,
+})
+
+create("TextLabel", {
+	Parent = loader,
+	BackgroundTransparency = 1,
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.94),
+	Size = UDim2.fromOffset(360, 18),
+	Font = Enum.Font.Gotham,
+	Text = "AIM  •  TRIGGER  •  ESP  •  CHAMS",
+	TextSize = 8,
+	TextColor3 = COLORS.muted2,
 })
 
 --------------------------------------------------------------------------------
@@ -250,7 +498,7 @@ local floatGui = create("ScreenGui", {
 	Name = "AimbotBinds",
 	ResetOnSpawn = false,
 	IgnoreGuiInset = true,
-	DisplayOrder = 60,
+	DisplayOrder = 10001,
 	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 	Parent = playerGui,
 })
@@ -335,12 +583,12 @@ local function createFloatingButton(feature)
 	local startX = baseX + col * step
 	local startY = startYBase + row * step
 
-	-- Круглая кнопка бинда (отличается от квадратной фиолетовой кнопки "МЕНЮ")
+	-- Круглая плавающая кнопка бинда: тёмное стекло / изумруд при активации
 	local btn = create("TextButton", {
 		Parent = floatGui,
 		AutoButtonColor = false,
 		Position = UDim2.fromOffset(startX, startY),
-		Size = UDim2.fromOffset(56, 56),
+		Size = UDim2.fromOffset(58, 58),
 		BackgroundColor3 = COLORS.bindOff,
 		BorderSizePixel = 0,
 		Text = "",
@@ -349,11 +597,34 @@ local function createFloatingButton(feature)
 	create("UICorner", { Parent = btn, CornerRadius = UDim.new(1, 0) })
 	create("UIScale", { Parent = btn, Scale = scale })
 
+	local gradient = create("UIGradient", {
+		Parent = btn,
+		Rotation = 90,
+		Enabled = false,
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(84, 238, 166)),
+			ColorSequenceKeypoint.new(0.55, Color3.fromRGB(38, 198, 124)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(18, 136, 88)),
+		}),
+	})
+
+	local glow = create("Frame", {
+		Parent = btn,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromScale(0.74, 0.74),
+		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+		BackgroundTransparency = 0.9,
+		BorderSizePixel = 0,
+		ZIndex = 1,
+	})
+	create("UICorner", { Parent = glow, CornerRadius = UDim.new(1, 0) })
+
 	local stroke = create("UIStroke", {
 		Parent = btn,
-		Color = Color3.fromRGB(82, 82, 108),
-		Thickness = 2.5,
-		Transparency = 0.35,
+		Color = Color3.fromRGB(74, 72, 102),
+		Thickness = 2.2,
+		Transparency = 0.32,
 	})
 
 	local label = create("TextLabel", {
@@ -364,8 +635,11 @@ local function createFloatingButton(feature)
 		Text = feature.short,
 		TextSize = 11,
 		TextColor3 = COLORS.muted,
+		TextStrokeColor3 = Color3.fromRGB(0, 0, 0),
+		TextStrokeTransparency = 0.75,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextYAlignment = Enum.TextYAlignment.Center,
+		ZIndex = 2,
 	})
 
 	feature.floatBtn = btn
@@ -374,9 +648,11 @@ local function createFloatingButton(feature)
 
 	local function applyFloat()
 		local active = feature.get()
-		btn.BackgroundColor3 = active and COLORS.bindOn or COLORS.bindOff
-		btn.BackgroundTransparency = active and 0 or 0.08
-		stroke.Color = active and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(82, 82, 108)
+		btn.BackgroundColor3 = active and Color3.fromRGB(255, 255, 255) or COLORS.bindOff
+		btn.BackgroundTransparency = active and 0 or 0.04
+		gradient.Enabled = active
+		stroke.Color = active and Color3.fromRGB(225, 255, 240) or Color3.fromRGB(74, 72, 102)
+		stroke.Transparency = active and 0.18 or 0.32
 		label.TextColor3 = active and Color3.fromRGB(255, 255, 255) or COLORS.muted
 	end
 	feature.updateFloat = applyFloat
@@ -395,7 +671,7 @@ local menuGui = create("ScreenGui", {
 	Name = "AimbotMenu",
 	ResetOnSpawn = false,
 	IgnoreGuiInset = true,
-	DisplayOrder = 50,
+	DisplayOrder = 10000,
 	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 	Parent = playerGui,
 	Enabled = false,
@@ -404,109 +680,222 @@ local menuGui = create("ScreenGui", {
 local startVP = getViewportSize()
 local menuStartX = math.max(8, math.floor((startVP.X - MENU_W * mobileScale) / 2))
 local menuStartY = math.max(8, math.floor((startVP.Y - MENU_H * mobileScale) / 2))
+local MENU_SHADOW_DX, MENU_SHADOW_DY = 6, 10
+
+local menuShadow = create("Frame", {
+	Parent = menuGui,
+	Position = UDim2.fromOffset(menuStartX + MENU_SHADOW_DX, menuStartY + MENU_SHADOW_DY),
+	Size = UDim2.fromOffset(MENU_W, MENU_H),
+	BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+	BackgroundTransparency = 0.45,
+	BorderSizePixel = 0,
+	Visible = false,
+})
+create("UICorner", { Parent = menuShadow, CornerRadius = UDim.new(0, 18) })
+create("UIScale", { Parent = menuShadow, Scale = mobileScale })
 
 local menu = create("Frame", {
 	Parent = menuGui,
 	Position = UDim2.fromOffset(menuStartX, menuStartY),
 	Size = UDim2.fromOffset(MENU_W, MENU_H),
-	BackgroundColor3 = COLORS.bg,
+	BackgroundColor3 = Color3.fromRGB(255, 255, 255),
 	BorderSizePixel = 0,
 	ClipsDescendants = true,
 	Visible = false,
 })
-create("UICorner", { Parent = menu, CornerRadius = UDim.new(0, 12) })
+create("UICorner", { Parent = menu, CornerRadius = UDim.new(0, 16) })
+create("UIGradient", {
+	Parent = menu,
+	Rotation = 90,
+	Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(15, 13, 27)),
+		ColorSequenceKeypoint.new(0.48, Color3.fromRGB(10, 10, 18)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(7, 7, 13)),
+	}),
+})
 create("UIStroke", {
 	Parent = menu,
-	Color = COLORS.panel2,
-	Thickness = 1.2,
-	Transparency = 0.2,
+	Color = Color3.fromRGB(79, 68, 128),
+	Thickness = 1.4,
+	Transparency = 0.25,
 })
-create("UIScale", { Parent = menu, Scale = mobileScale })
+local menuScaleObj = create("UIScale", { Parent = menu, Scale = mobileScale })
 
--- Кнопка открытия/скрытия меню на телефоне:
--- квадратная с округлыми краями и фиолетовая (в отличие от круглых зелёных биндов)
-if isTouchDevice() then
-	local menuBtn = create("TextButton", {
+-- верхнее мягкое фиолетовое свечение
+local menuGlow = create("Frame", {
+	Parent = menu,
+	Size = UDim2.new(1, 0, 0, 140),
+	BackgroundColor3 = COLORS.accent,
+	BackgroundTransparency = 0,
+	BorderSizePixel = 0,
+	ZIndex = 0,
+})
+create("UIGradient", {
+	Parent = menuGlow,
+	Rotation = 90,
+	Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.82),
+		NumberSequenceKeypoint.new(0.55, 0.93),
+		NumberSequenceKeypoint.new(1, 1),
+	}),
+})
+
+local menuOpenTween = nil
+function setMenuVisible(shown)
+	menuOpenTween = nil
+	if shown then
+		menu.Visible = true
+		menuShadow.Visible = true
+		menuScaleObj.Scale = mobileScale * 0.94
+		local tween = TweenService:Create(
+			menuScaleObj,
+			TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+			{ Scale = mobileScale }
+		)
+		menuOpenTween = tween
+		tween:Play()
+	else
+		menu.Visible = false
+		menuShadow.Visible = false
+	end
+end
+
+-- Кнопка открытия/скрытия меню: объёмный фиолетовый кристалл (вместо квадрата)
+local menuCrystal = nil
+do
+	local crystalBtn = create("TextButton", {
 		Parent = floatGui,
 		AutoButtonColor = false,
-		Position = UDim2.new(1, -math.floor(60 * mobileScale + 14), 0, 16),
-		Size = UDim2.fromOffset(60, 60),
-		BackgroundColor3 = COLORS.accent,
+		Position = UDim2.new(1, -math.floor(72 * mobileScale + 14), 0, 16),
+		Size = UDim2.fromOffset(72, 82),
+		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		Text = "",
-		ClipsDescendants = true,
+		ClipsDescendants = false,
 	})
-	create("UICorner", { Parent = menuBtn, CornerRadius = UDim.new(0, 14) })
-	create("UIScale", { Parent = menuBtn, Scale = mobileScale })
-	create("UIStroke", {
-		Parent = menuBtn,
-		Color = Color3.fromRGB(255, 255, 255),
-		Thickness = 2,
-		Transparency = 0.45,
-	})
-	create("TextLabel", {
-		Parent = menuBtn,
+	create("UIScale", { Parent = crystalBtn, Scale = mobileScale })
+
+	menuCrystal = buildCrystal(crystalBtn, 62, true)
+	menuCrystal.root.Position = UDim2.fromScale(0.5, 0.39)
+	menuCrystal.root.Size = UDim2.fromOffset(62, 62)
+
+	local menuBtnLabel = create("TextLabel", {
+		Parent = crystalBtn,
 		BackgroundTransparency = 1,
-		Size = UDim2.fromScale(1, 1),
-		Font = Enum.Font.GothamBlack,
+		Position = UDim2.fromOffset(0, 63),
+		Size = UDim2.fromOffset(72, 16),
+		Font = Enum.Font.GothamBold,
 		Text = "МЕНЮ",
-		TextSize = 8,
-		TextColor3 = Color3.fromRGB(255, 255, 255),
+		TextSize = 9,
+		TextColor3 = Color3.fromRGB(235, 230, 255),
+		TextStrokeColor3 = Color3.fromRGB(0, 0, 0),
+		TextStrokeTransparency = 0.35,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextYAlignment = Enum.TextYAlignment.Center,
 	})
-	makeDraggableTap(menuBtn, function()
+
+	makeDraggableTap(crystalBtn, function()
 		if menuGui.Enabled then
-			menu.Visible = not menu.Visible
+			setMenuVisible(not menu.Visible)
 		end
 	end)
 end
 
--- Заголовок (как в референсе: название слева, статус справа)
+-- Шапка: бренд, статус, кнопка сворачивания
 local titleBar = create("Frame", {
 	Parent = menu,
 	Size = UDim2.new(1, 0, 0, HEADER_H),
 	BackgroundTransparency = 1,
+	ZIndex = 2,
 })
+
+local brandCrystal = buildCrystal(titleBar, 32, false)
+brandCrystal.root.AnchorPoint = Vector2.new(0, 0)
+brandCrystal.root.Position = UDim2.fromOffset(17, 14)
+brandCrystal.root.Size = UDim2.fromOffset(32, 32)
+brandCrystal.gem.Rotation = 45
 
 create("TextLabel", {
 	Parent = titleBar,
 	BackgroundTransparency = 1,
-	Position = UDim2.fromOffset(18, 5),
-	Size = UDim2.new(1, -240, 0, 20),
-	Font = Enum.Font.GothamBold,
-	Text = "AIMBOT MENU",
-	TextSize = 16,
+	Position = UDim2.fromOffset(57, 12),
+	Size = UDim2.fromOffset(150, 22),
+	Font = Enum.Font.GothamBlack,
+	Text = "AIMBOT",
+	TextSize = 17,
 	TextColor3 = COLORS.text,
 	TextXAlignment = Enum.TextXAlignment.Left,
 	TextYAlignment = Enum.TextYAlignment.Center,
 })
 
+local proBadge = create("Frame", {
+	Parent = titleBar,
+	Position = UDim2.fromOffset(129, 17),
+	Size = UDim2.fromOffset(33, 14),
+	BackgroundColor3 = COLORS.navActive,
+	BorderSizePixel = 0,
+})
+create("UICorner", { Parent = proBadge, CornerRadius = UDim.new(0, 4) })
+create("UIStroke", { Parent = proBadge, Color = COLORS.accent, Thickness = 1, Transparency = 0.35 })
+create("TextLabel", {
+	Parent = proBadge,
+	BackgroundTransparency = 1,
+	Size = UDim2.fromScale(1, 1),
+	Font = Enum.Font.GothamBold,
+	Text = "PRO",
+	TextSize = 7,
+	TextColor3 = COLORS.accent2,
+	TextXAlignment = Enum.TextXAlignment.Center,
+	TextYAlignment = Enum.TextYAlignment.Center,
+})
+
 create("TextLabel", {
 	Parent = titleBar,
 	BackgroundTransparency = 1,
-	Position = UDim2.fromOffset(18, 24),
-	Size = UDim2.new(1, -240, 0, 14),
-	Font = Enum.Font.Gotham,
-	Text = "v6.0 • Roblox • AIM / TRIGGER / ESP / CHAMS",
-	TextSize = 9,
+	Position = UDim2.fromOffset(57, 33),
+	Size = UDim2.fromOffset(300, 14),
+	Font = Enum.Font.GothamMedium,
+	Text = "P R I V A T E   S U I T E   •   v 7 . 0",
+	TextSize = 8,
 	TextColor3 = COLORS.muted,
 	TextXAlignment = Enum.TextXAlignment.Left,
 	TextYAlignment = Enum.TextYAlignment.Center,
 })
 
-local statusLabel = create("TextLabel", {
+local statusPill = create("Frame", {
 	Parent = titleBar,
-	BackgroundTransparency = 1,
 	AnchorPoint = Vector2.new(1, 0.5),
-	Position = UDim2.new(1, -48, 0.5, 0),
-	Size = UDim2.fromOffset(170, 20),
+	Position = UDim2.new(1, -50, 0.5, 0),
+	Size = UDim2.fromOffset(190, 28),
+	BackgroundColor3 = COLORS.panel,
+	BackgroundTransparency = 0.25,
+	BorderSizePixel = 0,
+})
+create("UICorner", { Parent = statusPill, CornerRadius = UDim.new(1, 0) })
+create("UIStroke", { Parent = statusPill, Color = COLORS.panel3, Thickness = 1, Transparency = 0.4 })
+
+local statusDot = create("Frame", {
+	Parent = statusPill,
+	AnchorPoint = Vector2.new(0, 0.5),
+	Position = UDim2.new(0, 11, 0.5, 0),
+	Size = UDim2.fromOffset(7, 7),
+	BackgroundColor3 = COLORS.success,
+	BorderSizePixel = 0,
+})
+create("UICorner", { Parent = statusDot, CornerRadius = UDim.new(1, 0) })
+
+local statusLabel = create("TextLabel", {
+	Parent = statusPill,
+	BackgroundTransparency = 1,
+	Position = UDim2.fromOffset(25, 0),
+	Size = UDim2.new(1, -34, 1, 0),
 	Font = Enum.Font.GothamBold,
-	Text = "● Игрок найден",
-	TextSize = 10,
-	TextColor3 = COLORS.accent,
-	TextXAlignment = Enum.TextXAlignment.Right,
+	Text = "Игрок найден",
+	TextSize = 9,
+	TextColor3 = COLORS.accent2,
+	TextXAlignment = Enum.TextXAlignment.Left,
 	TextYAlignment = Enum.TextYAlignment.Center,
+	TextTruncate = Enum.TextTruncate.AtEnd,
 })
 
 local hideBtn = create("TextButton", {
@@ -514,26 +903,36 @@ local hideBtn = create("TextButton", {
 	AutoButtonColor = false,
 	AnchorPoint = Vector2.new(1, 0.5),
 	Position = UDim2.new(1, -12, 0.5, 0),
-	Size = UDim2.fromOffset(26, 26),
-	BackgroundColor3 = COLORS.panel,
+	Size = UDim2.fromOffset(28, 28),
+	BackgroundColor3 = COLORS.panel2,
 	BorderSizePixel = 0,
 	Text = "—",
 	Font = Enum.Font.GothamBold,
-	TextSize = 15,
-	TextColor3 = COLORS.text,
+	TextSize = 14,
+	TextColor3 = COLORS.muted,
 })
-create("UICorner", { Parent = hideBtn, CornerRadius = UDim.new(0, 7) })
+create("UICorner", { Parent = hideBtn, CornerRadius = UDim.new(0, 9) })
+create("UIStroke", { Parent = hideBtn, Color = COLORS.panel3, Thickness = 1, Transparency = 0.45 })
+hideBtn.MouseEnter:Connect(function()
+	hideBtn.BackgroundColor3 = COLORS.navActive
+	hideBtn.TextColor3 = COLORS.text
+end)
+hideBtn.MouseLeave:Connect(function()
+	hideBtn.BackgroundColor3 = COLORS.panel2
+	hideBtn.TextColor3 = COLORS.muted
+end)
 hideBtn.Activated:Connect(function()
-	menu.Visible = false
+	setMenuVisible(false)
 end)
 
 create("Frame", {
 	Parent = menu,
 	Position = UDim2.fromOffset(0, HEADER_H - 1),
 	Size = UDim2.new(1, 0, 0, 1),
-	BackgroundColor3 = COLORS.panel2,
+	BackgroundColor3 = COLORS.panel3,
 	BackgroundTransparency = 0.45,
 	BorderSizePixel = 0,
+	ZIndex = 3,
 })
 
 -- Перетаскивание меню за заголовок
@@ -547,7 +946,7 @@ titleBar.InputBegan:Connect(function(input)
 		menuDragStart = input.Position
 		menuStartPos = menu.Position
 		input.Changed:Connect(function()
-			if input.UserInputState == Enum.UserInputState.End then
+			if input.UserInputState == Enum.UserInputState.End or input.UserInputState == Enum.UserInputState.Cancel then
 				menuDragging = false
 			end
 		end)
@@ -555,22 +954,31 @@ titleBar.InputBegan:Connect(function(input)
 end)
 
 UserInputService.InputChanged:Connect(function(input)
-	if menuDragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+	if menuDragging and menuDragStart and menuStartPos and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
 		local delta = input.Position - menuDragStart
-		menu.Position = UDim2.new(menuStartPos.X.Scale, menuStartPos.X.Offset + delta.X, menuStartPos.Y.Scale, menuStartPos.Y.Offset + delta.Y)
+		local nx = menuStartPos.X.Offset + delta.X
+		local ny = menuStartPos.Y.Offset + delta.Y
+		menu.Position = UDim2.new(menuStartPos.X.Scale, nx, menuStartPos.Y.Scale, ny)
+		menuShadow.Position = UDim2.new(menuStartPos.X.Scale, nx + MENU_SHADOW_DX, menuStartPos.Y.Scale, ny + MENU_SHADOW_DY)
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		menuDragging = false
 	end
 end)
 
 --------------------------------------------------------------------------------
--- ЭЛЕМЕНТЫ МЕНЮ
+-- ЭЛЕМЕНТЫ МЕНЮ (премиум-стиль)
 --------------------------------------------------------------------------------
 
-local PAGE_PAD = 14
-local ROW_H = 34
-local ROW_GAP = 4
-local SLIDER_H = 38
-local SECTION_H = 24
-local HINT_H = 42
+local PAGE_PAD = 16
+local ROW_H = 44
+local ROW_GAP = 7
+local SLIDER_H = 58
+local SECTION_H = 30
+local HINT_GAP = 6
 
 local function newPage()
 	local page = create("ScrollingFrame", {
@@ -579,7 +987,7 @@ local function newPage()
 		Size = UDim2.fromOffset(MENU_W - SIDEBAR_W, MENU_H - HEADER_H - FOOTER_H),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
-		ScrollBarThickness = 4,
+		ScrollBarThickness = 3,
 		ScrollBarImageColor3 = COLORS.accent,
 		ScrollingEnabled = true,
 		ScrollingDirection = Enum.ScrollingDirection.Y,
@@ -587,108 +995,153 @@ local function newPage()
 		VerticalScrollBarInset = Enum.ScrollBarInset.Always,
 		CanvasSize = UDim2.new(0, 0, 0, 0),
 		Visible = false,
+		ZIndex = 2,
 	})
-	return { frame = page, y = 8 }
+	return { frame = page, y = 10 }
 end
 
-local function takeY(page, height)
+local function takeY(page, height, gap)
 	local y = page.y
-	page.y += height + ROW_GAP
+	page.y = page.y + height + (gap or ROW_GAP)
 	return y
 end
 
 local function finishPage(page)
-	page.frame.CanvasSize = UDim2.new(0, 0, 0, page.y + 12)
+	page.frame.CanvasSize = UDim2.new(0, 0, 0, page.y + 14)
+end
+
+local function bindHover(frame, normalColor, hoverColor, stroke, strokeHover)
+	local info = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	frame.MouseEnter:Connect(function()
+		TweenService:Create(frame, info, { BackgroundColor3 = hoverColor }):Play()
+		if stroke and strokeHover then
+			TweenService:Create(stroke, info, { Color = strokeHover }):Play()
+		end
+	end)
+	frame.MouseLeave:Connect(function()
+		TweenService:Create(frame, info, { BackgroundColor3 = normalColor }):Play()
+		if stroke and strokeHover then
+			TweenService:Create(stroke, info, { Color = COLORS.panel3 }):Play()
+		end
+	end)
 end
 
 local function addSection(page, title)
-	local y = takeY(page, SECTION_H)
+	local y = takeY(page, SECTION_H, 2)
+	create("Frame", {
+		Parent = page.frame,
+		Position = UDim2.fromOffset(PAGE_PAD + 1, y + 9),
+		Size = UDim2.fromOffset(3, 12),
+		BackgroundColor3 = COLORS.accent,
+		BorderSizePixel = 0,
+		ZIndex = 3,
+	})
 	create("TextLabel", {
 		Parent = page.frame,
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(PAGE_PAD, y),
-		Size = UDim2.new(1, -PAGE_PAD * 2, 0, 16),
+		Position = UDim2.fromOffset(PAGE_PAD + 12, y + 3),
+		Size = UDim2.new(1, -PAGE_PAD * 2 - 12, 0, 22),
 		Font = Enum.Font.GothamBold,
 		Text = title,
 		TextSize = 10,
-		TextColor3 = COLORS.muted,
+		TextColor3 = Color3.fromRGB(168, 160, 206),
 		TextXAlignment = Enum.TextXAlignment.Left,
-		TextYAlignment = Enum.TextYAlignment.Bottom,
-	})
-	create("Frame", {
-		Parent = page.frame,
-		Position = UDim2.fromOffset(PAGE_PAD, y + 19),
-		Size = UDim2.new(1, -PAGE_PAD * 2, 0, 1),
-		BackgroundColor3 = COLORS.panel2,
-		BackgroundTransparency = 0.35,
-		BorderSizePixel = 0,
+		TextYAlignment = Enum.TextYAlignment.Center,
+		ZIndex = 3,
 	})
 end
 
 local function addHint(page, text, height)
-	local h = height or HINT_H
-	local y = takeY(page, h)
+	local h = height or 52
+	local y = takeY(page, h, HINT_GAP)
 	local box = create("Frame", {
 		Parent = page.frame,
 		Position = UDim2.fromOffset(PAGE_PAD, y),
 		Size = UDim2.new(1, -PAGE_PAD * 2, 0, h),
 		BackgroundColor3 = COLORS.panel,
+		BackgroundTransparency = 0.08,
+		BorderSizePixel = 0,
+		ZIndex = 3,
+	})
+	create("UICorner", { Parent = box, CornerRadius = UDim.new(0, 11) })
+	create("UIStroke", { Parent = box, Color = COLORS.panel3, Thickness = 1, Transparency = 0.5 })
+	local accentBar = create("Frame", {
+		Parent = box,
+		Position = UDim2.fromOffset(0, 10),
+		Size = UDim2.fromOffset(3, math.max(10, h - 20)),
+		BackgroundColor3 = COLORS.accent,
 		BackgroundTransparency = 0.15,
 		BorderSizePixel = 0,
+		ZIndex = 4,
 	})
-	create("UICorner", { Parent = box, CornerRadius = UDim.new(0, 8) })
+	create("UICorner", { Parent = accentBar, CornerRadius = UDim.new(1, 0) })
 	create("TextLabel", {
 		Parent = box,
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(8, 4),
-		Size = UDim2.new(1, -16, 1, -8),
+		Position = UDim2.fromOffset(14, 5),
+		Size = UDim2.new(1, -26, 1, -10),
 		Font = Enum.Font.Gotham,
 		Text = text,
 		TextSize = 10,
-		TextColor3 = COLORS.muted,
+		TextColor3 = Color3.fromRGB(166, 163, 194),
 		TextWrapped = true,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextYAlignment = Enum.TextYAlignment.Center,
+		ZIndex = 4,
 	})
 end
 
 -- Кнопка действия (например, «Проверка камеры»)
 local function addButton(page, labelText, buttonText, onClick)
-	local y = takeY(page, ROW_H)
+	local y = takeY(page, ROW_H + 2)
 	local row = create("Frame", {
 		Parent = page.frame,
 		Position = UDim2.fromOffset(PAGE_PAD, y),
-		Size = UDim2.new(1, -PAGE_PAD * 2, 0, ROW_H),
-		BackgroundTransparency = 1,
+		Size = UDim2.new(1, -PAGE_PAD * 2, 0, ROW_H + 2),
+		BackgroundColor3 = COLORS.panel,
+		BorderSizePixel = 0,
+		ZIndex = 3,
 	})
+	create("UICorner", { Parent = row, CornerRadius = UDim.new(0, 11) })
+	local rowStroke = create("UIStroke", { Parent = row, Color = COLORS.panel3, Thickness = 1, Transparency = 0.55 })
+	bindHover(row, COLORS.panel, COLORS.panel2, rowStroke, COLORS.accent)
 
 	create("TextLabel", {
 		Parent = row,
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(0, 0),
-		Size = UDim2.new(1, -150, 1, 0),
+		Position = UDim2.fromOffset(13, 0),
+		Size = UDim2.new(1, -178, 1, 0),
 		Font = Enum.Font.GothamMedium,
 		Text = labelText,
 		TextSize = 13,
 		TextColor3 = COLORS.text,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextYAlignment = Enum.TextYAlignment.Center,
+		ZIndex = 4,
 	})
 
 	local btn = create("TextButton", {
 		Parent = row,
 		AutoButtonColor = false,
 		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, 0, 0.5, 0),
-		Size = UDim2.fromOffset(140, 24),
-		BackgroundColor3 = COLORS.accent,
+		Position = UDim2.new(1, -10, 0.5, 0),
+		Size = UDim2.fromOffset(150, 30),
+		BackgroundColor3 = COLORS.accentDeep,
 		BorderSizePixel = 0,
 		Text = buttonText,
 		Font = Enum.Font.GothamBold,
 		TextSize = 10,
 		TextColor3 = Color3.fromRGB(255, 255, 255),
+		ZIndex = 4,
 	})
-	create("UICorner", { Parent = btn, CornerRadius = UDim.new(0, 7) })
+	create("UICorner", { Parent = btn, CornerRadius = UDim.new(0, 8) })
+	create("UIStroke", { Parent = btn, Color = COLORS.accent, Thickness = 1, Transparency = 0.2 })
+	btn.MouseEnter:Connect(function()
+		TweenService:Create(btn, TweenInfo.new(0.12), { BackgroundColor3 = COLORS.accent }):Play()
+	end)
+	btn.MouseLeave:Connect(function()
+		TweenService:Create(btn, TweenInfo.new(0.12), { BackgroundColor3 = COLORS.accentDeep }):Play()
+	end)
 	btn.Activated:Connect(function()
 		if onClick then
 			onClick()
@@ -704,34 +1157,40 @@ local function addInfoBox(page, height)
 		Parent = page.frame,
 		Position = UDim2.fromOffset(PAGE_PAD, y),
 		Size = UDim2.new(1, -PAGE_PAD * 2, 0, height),
-		BackgroundColor3 = COLORS.panel,
-		BackgroundTransparency = 0.1,
+		BackgroundColor3 = Color3.fromRGB(13, 12, 23),
 		BorderSizePixel = 0,
+		ZIndex = 3,
 	})
-	create("UICorner", { Parent = box, CornerRadius = UDim.new(0, 8) })
-	create("UIStroke", {
+	create("UICorner", { Parent = box, CornerRadius = UDim.new(0, 11) })
+	create("UIStroke", { Parent = box, Color = COLORS.panel3, Thickness = 1, Transparency = 0.4 })
+	local glowLine = create("Frame", {
 		Parent = box,
-		Color = COLORS.panel2,
-		Thickness = 1,
-		Transparency = 0.3,
+		Position = UDim2.fromOffset(12, 0),
+		Size = UDim2.fromOffset(46, 2),
+		BackgroundColor3 = COLORS.accent,
+		BorderSizePixel = 0,
+		ZIndex = 4,
 	})
+	create("UICorner", { Parent = glowLine, CornerRadius = UDim.new(1, 0) })
 	local label = create("TextLabel", {
 		Parent = box,
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(9, 5),
-		Size = UDim2.new(1, -18, 1, -10),
-		Font = Enum.Font.Gotham,
+		Position = UDim2.fromOffset(11, 9),
+		Size = UDim2.new(1, -22, 1, -16),
+		Font = Enum.Font.GothamMedium,
 		Text = "",
-		TextSize = 10,
-		TextColor3 = COLORS.text,
+		TextSize = 9,
+		TextColor3 = Color3.fromRGB(200, 196, 226),
 		TextWrapped = true,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextYAlignment = Enum.TextYAlignment.Top,
+		LineHeight = 1.25,
+		ZIndex = 4,
 	})
 	return label
 end
 
--- Тумблер: строка + пилюля-переключатель + "БИНД"
+-- Тумблер: карточка + фиолетовая пилюля + «БИНД»
 local function addToggle(page, labelText, key, short, bindable)
 	local y = takeY(page, ROW_H)
 
@@ -739,40 +1198,55 @@ local function addToggle(page, labelText, key, short, bindable)
 		Parent = page.frame,
 		Position = UDim2.fromOffset(PAGE_PAD, y),
 		Size = UDim2.new(1, -PAGE_PAD * 2, 0, ROW_H),
-		BackgroundTransparency = 1,
+		BackgroundColor3 = COLORS.panel,
+		BorderSizePixel = 0,
+		ZIndex = 3,
 	})
+	create("UICorner", { Parent = row, CornerRadius = UDim.new(0, 11) })
+	local rowStroke = create("UIStroke", { Parent = row, Color = COLORS.panel3, Thickness = 1, Transparency = 0.55 })
+	bindHover(row, COLORS.panel, COLORS.panel2, rowStroke, COLORS.accent)
 
 	create("TextLabel", {
 		Parent = row,
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(0, 0),
-		Size = UDim2.new(1, -104, 1, 0),
+		Position = UDim2.fromOffset(13, 0),
+		Size = bindable and UDim2.new(1, -126, 1, 0) or UDim2.new(1, -68, 1, 0),
 		Font = Enum.Font.GothamMedium,
 		Text = labelText,
 		TextSize = 13,
 		TextColor3 = COLORS.text,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextYAlignment = Enum.TextYAlignment.Center,
+		ZIndex = 4,
 	})
 
 	local stateBtn = create("TextButton", {
 		Parent = row,
 		AutoButtonColor = false,
-		Position = UDim2.new(1, -38, 0.5, -10),
-		Size = UDim2.fromOffset(38, 20),
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -12, 0.5, 0),
+		Size = UDim2.fromOffset(42, 22),
 		BackgroundColor3 = COLORS.switchOff,
 		BorderSizePixel = 0,
 		Text = "",
+		ZIndex = 4,
 	})
 	create("UICorner", { Parent = stateBtn, CornerRadius = UDim.new(1, 0) })
+	local stateStroke = create("UIStroke", {
+		Parent = stateBtn,
+		Color = COLORS.panel3,
+		Thickness = 1,
+		Transparency = 0.5,
+	})
 
 	local knob = create("Frame", {
 		Parent = stateBtn,
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = UDim2.new(0, 3, 0.5, 0),
-		Size = UDim2.fromOffset(14, 14),
-		BackgroundColor3 = Color3.fromRGB(150, 150, 170),
+		Size = UDim2.fromOffset(16, 16),
+		BackgroundColor3 = Color3.fromRGB(160, 158, 184),
 		BorderSizePixel = 0,
+		ZIndex = 5,
 	})
 	create("UICorner", { Parent = knob, CornerRadius = UDim.new(1, 0) })
 
@@ -789,9 +1263,14 @@ local function addToggle(page, labelText, key, short, bindable)
 
 	local function applyState()
 		local active = CONFIG[key]
-		stateBtn.BackgroundColor3 = active and COLORS.accent or COLORS.switchOff
-		knob.Position = active and UDim2.new(1, -17, 0.5, 0) or UDim2.new(0, 3, 0.5, 0)
-		knob.BackgroundColor3 = active and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(150, 150, 170)
+		local info = TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+		TweenService:Create(stateBtn, info, { BackgroundColor3 = active and COLORS.accent or COLORS.switchOff }):Play()
+		TweenService:Create(knob, info, {
+			Position = active and UDim2.new(1, -19, 0.5, 0) or UDim2.new(0, 3, 0.5, 0),
+			BackgroundColor3 = active and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(160, 158, 184),
+		}):Play()
+		stateStroke.Color = active and COLORS.accent2 or COLORS.panel3
+		stateStroke.Transparency = active and 0.25 or 0.5
 		if feature.updateFloat then
 			feature.updateFloat()
 		end
@@ -814,21 +1293,25 @@ local function addToggle(page, labelText, key, short, bindable)
 			Parent = row,
 			AutoButtonColor = false,
 			AnchorPoint = Vector2.new(1, 0.5),
-			Position = UDim2.new(1, -46, 0.5, 0),
-			Size = UDim2.fromOffset(46, 22),
-			BackgroundColor3 = COLORS.panel,
+			Position = UDim2.new(1, -62, 0.5, 0),
+			Size = UDim2.fromOffset(46, 24),
+			BackgroundColor3 = COLORS.panel2,
 			BorderSizePixel = 0,
 			Text = "БИНД",
 			Font = Enum.Font.GothamBold,
-			TextSize = 9,
+			TextSize = 8,
 			TextColor3 = COLORS.muted,
+			ZIndex = 4,
 		})
-		create("UICorner", { Parent = bindBtn, CornerRadius = UDim.new(0, 6) })
+		create("UICorner", { Parent = bindBtn, CornerRadius = UDim.new(0, 7) })
+		local bindStroke = create("UIStroke", { Parent = bindBtn, Color = COLORS.panel3, Thickness = 1, Transparency = 0.45 })
 
 		local function applyBind()
 			if feature.bind then
 				bindBtn.BackgroundColor3 = COLORS.bindOn
 				bindBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+				bindStroke.Color = COLORS.success
+				bindStroke.Transparency = 0.25
 				if not feature.floatBtn then
 					createFloatingButton(feature)
 				end
@@ -837,8 +1320,10 @@ local function addToggle(page, labelText, key, short, bindable)
 					feature.updateFloat()
 				end
 			else
-				bindBtn.BackgroundColor3 = COLORS.panel
+				bindBtn.BackgroundColor3 = COLORS.panel2
 				bindBtn.TextColor3 = COLORS.muted
+				bindStroke.Color = COLORS.panel3
+				bindStroke.Transparency = 0.45
 				if feature.floatBtn then
 					feature.floatBtn.Visible = false
 				end
@@ -862,36 +1347,52 @@ local function addSelector(page, labelText, key, options)
 		Parent = page.frame,
 		Position = UDim2.fromOffset(PAGE_PAD, y),
 		Size = UDim2.new(1, -PAGE_PAD * 2, 0, ROW_H),
-		BackgroundTransparency = 1,
+		BackgroundColor3 = COLORS.panel,
+		BorderSizePixel = 0,
+		ZIndex = 3,
 	})
+	create("UICorner", { Parent = row, CornerRadius = UDim.new(0, 11) })
+	local rowStroke = create("UIStroke", { Parent = row, Color = COLORS.panel3, Thickness = 1, Transparency = 0.55 })
+	bindHover(row, COLORS.panel, COLORS.panel2, rowStroke, COLORS.accent)
 
 	create("TextLabel", {
 		Parent = row,
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(0, 0),
-		Size = UDim2.new(1, -168, 1, 0),
+		Position = UDim2.fromOffset(13, 0),
+		Size = UDim2.new(1, -188, 1, 0),
 		Font = Enum.Font.GothamMedium,
 		Text = labelText,
 		TextSize = 13,
 		TextColor3 = COLORS.text,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextYAlignment = Enum.TextYAlignment.Center,
+		ZIndex = 4,
 	})
 
 	local btn = create("TextButton", {
 		Parent = row,
 		AutoButtonColor = false,
 		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, 0, 0.5, 0),
-		Size = UDim2.fromOffset(160, 24),
-		BackgroundColor3 = COLORS.panel,
+		Position = UDim2.new(1, -10, 0.5, 0),
+		Size = UDim2.fromOffset(174, 28),
+		BackgroundColor3 = COLORS.panel2,
 		BorderSizePixel = 0,
 		Text = "",
 		Font = Enum.Font.GothamMedium,
-		TextSize = 12,
+		TextSize = 11,
 		TextColor3 = COLORS.text,
+		ZIndex = 4,
 	})
-	create("UICorner", { Parent = btn, CornerRadius = UDim.new(0, 7) })
+	create("UICorner", { Parent = btn, CornerRadius = UDim.new(0, 8) })
+	local btnStroke = create("UIStroke", { Parent = btn, Color = COLORS.panel3, Thickness = 1, Transparency = 0.35 })
+	btn.MouseEnter:Connect(function()
+		TweenService:Create(btn, TweenInfo.new(0.12), { BackgroundColor3 = COLORS.navActive }):Play()
+		btnStroke.Color = COLORS.accent
+	end)
+	btn.MouseLeave:Connect(function()
+		TweenService:Create(btn, TweenInfo.new(0.12), { BackgroundColor3 = COLORS.panel2 }):Play()
+		btnStroke.Color = COLORS.panel3
+	end)
 
 	local index = 1
 	for i, option in ipairs(options) do
@@ -903,7 +1404,7 @@ local function addSelector(page, labelText, key, options)
 
 	local function apply()
 		local option = options[index]
-		btn.Text = option.text .. "  ›"
+		btn.Text = option.text .. "   ›"
 		CONFIG[key] = option.value
 	end
 	apply()
@@ -914,8 +1415,8 @@ local function addSelector(page, labelText, key, options)
 	end)
 end
 
--- Слайдер как в референсе: подпись, трек с заливкой, значение, "СБРОС"
-local function addSlider(page, labelText, min, max, key)
+-- Слайдер: подпись, значение, «СБРОС», фиолетовый трек с круглым ползунком
+local function addSlider(page, labelText, min, max, key, unit)
 	local defaultValue = CONFIG[key]
 	local y = takeY(page, SLIDER_H)
 
@@ -923,88 +1424,119 @@ local function addSlider(page, labelText, min, max, key)
 		Parent = page.frame,
 		Position = UDim2.fromOffset(PAGE_PAD, y),
 		Size = UDim2.new(1, -PAGE_PAD * 2, 0, SLIDER_H),
-		BackgroundTransparency = 1,
+		BackgroundColor3 = COLORS.panel,
+		BorderSizePixel = 0,
+		ZIndex = 3,
 	})
+	create("UICorner", { Parent = row, CornerRadius = UDim.new(0, 11) })
+	local rowStroke = create("UIStroke", { Parent = row, Color = COLORS.panel3, Thickness = 1, Transparency = 0.55 })
+	bindHover(row, COLORS.panel, COLORS.panel2, rowStroke, COLORS.accent)
 
 	create("TextLabel", {
 		Parent = row,
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(0, 0),
-		Size = UDim2.fromOffset(130, SLIDER_H),
+		Position = UDim2.fromOffset(13, 7),
+		Size = UDim2.new(1, -210, 0, 18),
 		Font = Enum.Font.GothamMedium,
 		Text = labelText,
-		TextSize = 13,
+		TextSize = 12,
 		TextColor3 = COLORS.text,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextYAlignment = Enum.TextYAlignment.Center,
+		ZIndex = 4,
+	})
+
+	local valueLabel = create("TextLabel", {
+		Parent = row,
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -68, 0, 7),
+		Size = UDim2.fromOffset(92, 18),
+		Font = Enum.Font.GothamBold,
+		Text = "",
+		TextSize = 11,
+		TextColor3 = COLORS.accent2,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		TextYAlignment = Enum.TextYAlignment.Center,
+		ZIndex = 4,
 	})
 
 	local resetBtn = create("TextButton", {
 		Parent = row,
 		AutoButtonColor = false,
-		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, 0, 0.5, 0),
-		Size = UDim2.fromOffset(46, 24),
-		BackgroundColor3 = COLORS.panel,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -12, 0, 7),
+		Size = UDim2.fromOffset(46, 20),
+		BackgroundColor3 = COLORS.panel2,
 		BorderSizePixel = 0,
 		Text = "СБРОС",
 		Font = Enum.Font.GothamBold,
-		TextSize = 9,
+		TextSize = 8,
 		TextColor3 = COLORS.muted,
+		ZIndex = 4,
 	})
 	create("UICorner", { Parent = resetBtn, CornerRadius = UDim.new(0, 6) })
+	local resetStroke = create("UIStroke", { Parent = resetBtn, Color = COLORS.panel3, Thickness = 1, Transparency = 0.5 })
+	resetBtn.MouseEnter:Connect(function()
+		resetBtn.BackgroundColor3 = COLORS.navActive
+		resetBtn.TextColor3 = COLORS.accent2
+		resetStroke.Color = COLORS.accent
+	end)
+	resetBtn.MouseLeave:Connect(function()
+		resetBtn.BackgroundColor3 = COLORS.panel2
+		resetBtn.TextColor3 = COLORS.muted
+		resetStroke.Color = COLORS.panel3
+	end)
 
 	local trackArea = create("Frame", {
 		Parent = row,
-		Position = UDim2.fromOffset(136, 0),
-		Size = UDim2.new(1, -190, 0, SLIDER_H),
+		Position = UDim2.fromOffset(13, 30),
+		Size = UDim2.new(1, -26, 0, 22),
 		BackgroundTransparency = 1,
+		ZIndex = 4,
+		Active = true,
 	})
 
 	local bar = create("Frame", {
 		Parent = trackArea,
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = UDim2.new(0, 0, 0.5, 0),
-		Size = UDim2.new(1, 0, 0, 18),
+		Size = UDim2.new(1, 0, 0, 8),
 		BackgroundColor3 = COLORS.track,
 		BorderSizePixel = 0,
+		ZIndex = 4,
 	})
 	create("UICorner", { Parent = bar, CornerRadius = UDim.new(1, 0) })
+	create("UIStroke", { Parent = bar, Color = COLORS.panel3, Thickness = 1, Transparency = 0.5 })
 
 	local fill = create("Frame", {
 		Parent = bar,
 		Size = UDim2.new(0, 0, 1, 0),
-		BackgroundColor3 = COLORS.accent,
+		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
 		BorderSizePixel = 0,
-		ZIndex = 2,
+		ZIndex = 5,
 	})
 	create("UICorner", { Parent = fill, CornerRadius = UDim.new(1, 0) })
+	create("UIGradient", {
+		Parent = fill,
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, COLORS.accentDeep),
+			ColorSequenceKeypoint.new(0.55, COLORS.accent),
+			ColorSequenceKeypoint.new(1, COLORS.accent2),
+		}),
+	})
 
 	local knob = create("Frame", {
 		Parent = bar,
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.new(0, 0, 0.5, 0),
-		Size = UDim2.fromOffset(5, 24),
+		Size = UDim2.fromOffset(14, 14),
 		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
 		BorderSizePixel = 0,
-		ZIndex = 3,
+		ZIndex = 6,
 	})
 	create("UICorner", { Parent = knob, CornerRadius = UDim.new(1, 0) })
-
-	local valueLabel = create("TextLabel", {
-		Parent = bar,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(78, 16),
-		BackgroundColor3 = Color3.fromRGB(12, 12, 18),
-		BackgroundTransparency = 0.12,
-		BorderSizePixel = 0,
-		Font = Enum.Font.GothamBold,
-		TextSize = 10,
-		TextColor3 = COLORS.text,
-		ZIndex = 4,
-	})
-	create("UICorner", { Parent = valueLabel, CornerRadius = UDim.new(0, 5) })
+	create("UIStroke", { Parent = knob, Color = COLORS.accent2, Thickness = 2, Transparency = 0.25 })
 
 	local function setValue(v)
 		v = math.clamp(v, min, max)
@@ -1012,17 +1544,20 @@ local function addSlider(page, labelText, min, max, key)
 		local alpha = (v - min) / (max - min)
 		fill.Size = UDim2.new(alpha, 0, 1, 0)
 		knob.Position = UDim2.new(alpha, 0, 0.5, 0)
-		valueLabel.Text = string.format("%d / %d", math.floor(v + 0.5), max)
+		valueLabel.Text = string.format("%d%s", math.floor(v + 0.5), unit or "")
 	end
 
-	local sliderDragging = false
 	local function updateFromInput(input)
 		local alpha = math.clamp((input.Position.X - bar.AbsolutePosition.X) / math.max(bar.AbsoluteSize.X, 1), 0, 1)
 		setValue(min + (max - min) * alpha)
 	end
+
+	local sliderDragging = false
+	local sliderInput = nil
 	local function startDrag(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 			sliderDragging = true
+			sliderInput = input
 			updateFromInput(input)
 		end
 	end
@@ -1031,17 +1566,17 @@ local function addSlider(page, labelText, min, max, key)
 	bar.InputBegan:Connect(startDrag)
 	fill.InputBegan:Connect(startDrag)
 	knob.InputBegan:Connect(startDrag)
-	valueLabel.InputBegan:Connect(startDrag)
 
 	UserInputService.InputChanged:Connect(function(input)
-		if sliderDragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+		if sliderDragging and (input == sliderInput or input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
 			updateFromInput(input)
 		end
 	end)
 
 	UserInputService.InputEnded:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		if sliderDragging and (input == sliderInput or input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
 			sliderDragging = false
+			sliderInput = nil
 		end
 	end)
 
@@ -1061,67 +1596,71 @@ local espPage = newPage()
 local chamsPage = newPage()
 
 -- АИМ
-addSection(aimPage, "ОСНОВНОЕ")
+addSection(aimPage, "БОЕВОЙ МОДУЛЬ")
 addToggle(aimPage, "Аимбот", "aimbot", "AIM", true)
 addToggle(aimPage, "Аим всегда", "aimAlways", "AUTO", true)
-addToggle(aimPage, "Аим по ботам/NPC", "aimNpcs", "NPC", true)
-addToggle(aimPage, "Крутить тело", "aimRotate", "BODY", true)
+addToggle(aimPage, "Аим по ботам / NPC", "aimNpcs", "NPC", true)
+addToggle(aimPage, "Поворот тела", "aimRotate", "BODY", true)
 addSelector(aimPage, "Цель аима", "targetPart", {
 	{ value = "Head", text = "Голова" },
 	{ value = "HumanoidRootPart", text = "Корпус" },
 })
 addSelector(aimPage, "Приоритет", "priority", {
-	{ value = "fov", text = "Прицел" },
-	{ value = "distance", text = "Дистанция" },
+	{ value = "fov", text = "Ближе к прицелу" },
+	{ value = "distance", text = "Ближе по дистанции" },
 	{ value = "health", text = "Меньше HP" },
 })
 
-addSection(aimPage, "ПРОВЕРКИ")
-addToggle(aimPage, "Проверять команду", "aimTeamCheck", "TEAM", true)
-addToggle(aimPage, "Проверять видимость", "aimVisibleCheck", "VIS", true)
+addSection(aimPage, "ПРОВЕРКИ ЦЕЛИ")
+addToggle(aimPage, "Не аимить союзников", "aimTeamCheck", "TEAM", true)
+addToggle(aimPage, "Только в зоне видимости", "aimVisibleCheck", "VIS", true)
 
-addSection(aimPage, "ПАРАМЕТРЫ")
+addSection(aimPage, "НАВЕДЕНИЕ")
 addToggle(aimPage, "FOV круг", "aimFovCircle", "FOV", true)
-addSlider(aimPage, "FOV (радиус)", 40, 2000, "aimFov")
-addSlider(aimPage, "Скорость аима", 2, 20, "aimSmoothness")
-addSlider(aimPage, "Дистанция", 50, 3000, "aimDistance")
-addSlider(aimPage, "Упреждение", 0, 100, "aimPrediction")
+addSlider(aimPage, "FOV (радиус)", 40, 3000, "aimFov", " px")
+addSlider(aimPage, "Скорость аима", 2, 20, "aimSmoothness", "")
+addSlider(aimPage, "Дистанция аима", 50, 8000, "aimDistance", " м")
+addSlider(aimPage, "Упреждение", 0, 100, "aimPrediction", "%")
 
 addSection(aimPage, "ТРИГГЕР БОТ")
 addToggle(aimPage, "Триггер бот", "triggerEnabled", "TRIG", true)
-addToggle(aimPage, "Триггер по ботам/NPC", "triggerNpcs", "TNPC", true)
-addToggle(aimPage, "Триггер без союзников", "triggerTeamCheck", "TTEAM", true)
-addToggle(aimPage, "Триггер только видимых", "triggerVisible", "TVIS", true)
+addToggle(aimPage, "Стрелять по ботам / NPC", "triggerNpcs", "TNPC", true)
+addToggle(aimPage, "Не стрелять по союзникам", "triggerTeamCheck", "TTEAM", true)
+addToggle(aimPage, "Только в зоне видимости", "triggerVisible", "TVIS", true)
 addSelector(aimPage, "Способ выстрела", "triggerMode", {
-	{ value = "auto", text = "Авто (мышь / активация)" },
-	{ value = "mouse", text = "Мышь (executor)" },
-	{ value = "activate", text = "Активация инструмента" },
+	{ value = "auto", text = "Авто (все способы)" },
+	{ value = "mouse", text = "Мышь executor" },
+	{ value = "vim", text = "VIM (вирт. клик)" },
+	{ value = "touch", text = "Touch (моб. кнопка)" },
+	{ value = "virtualuser", text = "VirtualUser" },
+	{ value = "activate", text = "Tool:Activate" },
 })
-addSlider(aimPage, "FOV триггера", 10, 600, "triggerFov")
-addSlider(aimPage, "Дистанция триггера", 50, 2000, "triggerDistance")
-addSlider(aimPage, "Задержка (мс)", 40, 500, "triggerCooldown")
+addSlider(aimPage, "FOV триггера", 10, 600, "triggerFov", " px")
+addSlider(aimPage, "Дистанция триггера", 50, 4000, "triggerDistance", " м")
+addSlider(aimPage, "Задержка выстрела", 40, 500, "triggerCooldown", " мс")
 
 addSection(aimPage, "МЕТОД И ДИАГНОСТИКА")
 addSelector(aimPage, "Метод аима", "aimMethod", {
-	{ value = "auto", text = "Авто" },
-	{ value = "camera", text = "Камера" },
-	{ value = "mouse", text = "Мышь" },
+	{ value = "auto", text = "Авто (умный)" },
+	{ value = "scriptable", text = "Scriptable (фикс камеры)" },
+	{ value = "camera", text = "Камера (CFrame)" },
+	{ value = "mouse", text = "Мышь (эмуляция)" },
 	{ value = "body", text = "Тело" },
 })
 addButton(aimPage, "Проверка камеры", "ЗАПУСТИТЬ", function()
 	cameraTestRequested = true
 end)
-aimDiagLabel = addInfoBox(aimPage, 104)
+aimDiagLabel = addInfoBox(aimPage, 112)
 finishPage(aimPage)
 
 -- ESP
-addHint(espPage, "ESP показывает выбранные категории: игроков и/или ботов/NPC. Мёртвые тела, тряпки и «призраки» автоматически игнорируются. Выбери элементы и цвет.", 46)
+addHint(espPage, "ESP рисует поверх игры и виден сквозь стены. «Только в зоне видимости» выключено по умолчанию — если включить, цели за укрытием будут скрыты. Мёртвые тела и обломки игнорируются.", 54)
 addSection(espPage, "ОСНОВНОЕ")
 addToggle(espPage, "ESP", "espEnabled", "ESP", true)
 addToggle(espPage, "Показывать игроков", "espPlayers", "PLR", true)
-addToggle(espPage, "Показывать ботов/NPC", "espNpcs", "BOT", true)
-addToggle(espPage, "ESP без союзников", "espIgnoreTeam", "ALLY", true)
-addToggle(espPage, "Только видимых", "espVisible", "VIS", true)
+addToggle(espPage, "Показывать ботов / NPC", "espNpcs", "BOT", true)
+addToggle(espPage, "Не показывать союзников", "espIgnoreTeam", "ALLY", true)
+addToggle(espPage, "Только в зоне видимости", "espVisible", "VIS", true)
 
 addSection(espPage, "ЭЛЕМЕНТЫ")
 addToggle(espPage, "Боксы", "espBoxes", "BOX", true)
@@ -1138,7 +1677,7 @@ addSelector(espPage, "Цвет ESP", "espColor", {
 	{ value = "cyan", text = "Голубой" },
 	{ value = "yellow", text = "Жёлтый" },
 	{ value = "white", text = "Белый" },
-	{ value = "team", text = "Команда" },
+	{ value = "team", text = "Цвет команды" },
 })
 addSelector(espPage, "Трассеры от", "espTracerFrom", {
 	{ value = "bottom", text = "Низа экрана" },
@@ -1146,11 +1685,11 @@ addSelector(espPage, "Трассеры от", "espTracerFrom", {
 })
 
 addSection(espPage, "ПАРАМЕТРЫ")
-addSlider(espPage, "Дистанция ESP", 50, 2000, "espDistance")
+addSlider(espPage, "Дистанция ESP", 50, 8000, "espDistance", " м")
 finishPage(espPage)
 
 -- ЧАМСЫ
-addHint(chamsPage, "Чамы подсвечивают персонажей. Если ты один в игре — включи «Чамы на себя» или добавь NPC/друга. Мёртвые тела не подсвечиваются.")
+addHint(chamsPage, "Чамы подсвечивают модель: заливка Highlight + объёмные 3D-боксы на частях (резервный слой). Если ты один в игре — включи «Чамы на себя». Мёртвые тела не подсвечиваются.", 54)
 addSection(chamsPage, "ОСНОВНОЕ")
 addToggle(chamsPage, "Чамы", "chamsEnabled", "CHAMS", true)
 addSelector(chamsPage, "Цвет чамсов", "chamsColor", {
@@ -1160,33 +1699,34 @@ addSelector(chamsPage, "Цвет чамсов", "chamsColor", {
 	{ value = "cyan", text = "Голубой" },
 	{ value = "yellow", text = "Жёлтый" },
 	{ value = "white", text = "Белый" },
-	{ value = "team", text = "Команда" },
+	{ value = "team", text = "Цвет команды" },
 })
-addSlider(chamsPage, "Заливка", 0, 100, "chamsFill")
+addSlider(chamsPage, "Заливка", 0, 100, "chamsFill", "%")
 
 addSection(chamsPage, "ОФОРМЛЕНИЕ")
 addToggle(chamsPage, "Контур", "chamsOutline", "OUT", true)
 addToggle(chamsPage, "Сквозь стены", "chamsWalls", "WALL", true)
+addToggle(chamsPage, "3D-боксы (резерв)", "chamsBoxes", "CBOX", true)
 
 addSection(chamsPage, "ФИЛЬТРЫ")
 addToggle(chamsPage, "Чамы на себя", "chamsSelf", "SELF", true)
 addToggle(chamsPage, "Чамы на игроков", "chamsPlayers", "CPLR", true)
-addToggle(chamsPage, "Чамы на ботов/NPC", "chamsNpcs", "CNPC", true)
-addToggle(chamsPage, "Чамы без союзников", "chamsIgnoreTeam", "CTEAM", true)
-addSlider(chamsPage, "Дистанция чамсов", 50, 1500, "chamsDistance")
+addToggle(chamsPage, "Чамы на ботов / NPC", "chamsNpcs", "CNPC", true)
+addToggle(chamsPage, "Не показывать союзников", "chamsIgnoreTeam", "CTEAM", true)
+addSlider(chamsPage, "Дистанция чамсов", 50, 6000, "chamsDistance", " м")
 finishPage(chamsPage)
 
 -- ПОМОЩЬ
 local helpPage = newPage()
 addSection(helpPage, "КАК ПОЛЬЗОВАТЬСЯ")
-addHint(helpPage, "АИМБОТ: включи «Аимбот» во вкладке АИМ. Режим «Аим всегда» уже включён — наведение работает без удержания кнопок. «Аим по ботам/NPC» позволяет наводиться на NPC, если других игроков нет. FOV-круг показывает радиус поиска цели.", 58)
-addHint(helpPage, "ТРИГГЕР БОТ: включи «Триггер бот» — скрипт сам нажимает выстрел, когда цель в радиусе «FOV триггера» и на дистанции. «Способ выстрела»: Авто — мышь executor'а или активация инструмента; Мышь — только mouse1click; Активация — Tool:Activate (работает и в Studio). Задержка ограничивает частоту выстрелов.", 70)
-addHint(helpPage, "ЕСЛИ АИМ НЕ РАБОТАЕТ: 1) посмотри «Диагностику» внизу вкладки АИМ — там видно, сколько целей, сбрасывает ли игра камеру и срабатывает ли триггер. 2) Нажми «Проверка камеры»: если камера не двигается — игра блокирует управление камерой, выбери метод «Мышь» (если доступен). 3) Увеличь FOV и дистанцию. 4) В пустом плейсе без игроков и NPC цели нет.", 70)
-addHint(helpPage, "МЕТОДЫ АИМА: «Авто» — камера (приоритет Last), а если игра её сбрасывает, подключается мышь (mousemoverel). «Камера» — только CFrame камеры. «Мышь» — движение мыши (работает в executor'ах с mousemoverel). «Тело» — поворот персонажа к цели. Мёртвые тела, трупы, тряпки и отдельные куски тел игнорируются.", 70)
-addHint(helpPage, "ESP: показывает выбранные категории — игроков и/или ботов/NPC. Можно включить боксы, имена, здоровье, дистанцию, трассеры (от низа или центра), фильтр союзников, «только видимых», цвет и дистанцию.", 58)
-addHint(helpPage, "ЧАМСЫ: включи «Чамы» во вкладке ЧАМСЫ. Чтобы проверить в одиночной игре — включи «Чамы на себя». «Сквозь стены» — подсветка видна через препятствия.", 46)
-addHint(helpPage, "БИНДЫ: нажми «БИНД» в строке функции — появится круглая кнопка на экране. Перетаскивай её, короткий тап включает/выключает функцию. Квадратная фиолетовая кнопка «МЕНЮ» только открывает и скрывает меню.", 60)
-addHint(helpPage, "ТЕЛЕФОН: меню масштабируется автоматически, списки прокручиваются свайпом. Кнопка «МЕНЮ» остаётся на экране, даже когда меню скрыто.", 46)
+addHint(helpPage, "АИМБОТ: включи «Аимбот» во вкладке АИМ. «Аим всегда» уже включён — наведение работает без удержания кнопок. В режиме «Авто» скрипт сам переводит камеру в Scriptable и удерживает CFrame, поэтому аим работает даже в играх со своей камерой (Rivals и подобных).", 72)
+addHint(helpPage, "ТРИГГЕР БОТ: включи «Триггер бот» — выстрел произойдёт, когда цель окажется в FOV триггера. «Авто» пробует все способы: mouse1click, VIM-клик, Touch по мобильной кнопке огня, VirtualUser и Tool:Activate. Если не стреляет — увеличь FOV/дистанцию и посмотри строку «Триггер» в диагностике.", 76)
+addHint(helpPage, "ЕСЛИ АИМ НЕ РАБОТАЕТ: 1) открой диагностику внизу вкладки АИМ — там видно количество целей, метод, доступные способы ввода и статус триггера; 2) выбери метод «Scriptable (фикс камеры)»; 3) нажми «Проверка камеры»; 4) увеличь FOV и дистанцию; 5) в пустом плейсе без игроков и NPC цели нет.", 82)
+addHint(helpPage, "МЕТОДЫ АИМА: «Авто» — Scriptable-камера для игр с собственной камерой; «Scriptable» — принудительно; «Камера» — обычный CFrame; «Мышь» — эмуляция движения мыши; «Тело» — поворот персонажа. Мёртвые тела, трупы, тряпки и отдельные куски тел игнорируются.", 72)
+addHint(helpPage, "ESP: рисует боксы, имена, здоровье, дистанцию и трассеры поверх игры. По умолчанию видно сквозь стены; «Только в зоне видимости» скрывает цели за укрытиями. Работает для игроков и NPC.", 54)
+addHint(helpPage, "ЧАМСЫ: включи «Чамы». Для проверки в одиночной игре включи «Чамы на себя». «Сквозь стены» делает подсветку видимой через препятствия, «3D-боксы» — резервный слой, если Highlight не отображается.", 54)
+addHint(helpPage, "БИНДЫ: нажми «БИНД» в строке функции — появится круглая кнопка. Тап — вкл/выкл, перетаскивание — переместить. Фиолетовый кристалл в правом верхнем углу открывает и сворачивает меню.", 54)
+addHint(helpPage, "ТЕЛЕФОН: меню масштабируется автоматически, списки прокручиваются свайпом. Кристалл меню остаётся на экране, даже когда меню скрыто.", 46)
 finishPage(helpPage)
 
 --------------------------------------------------------------------------------
@@ -1194,37 +1734,75 @@ finishPage(helpPage)
 --------------------------------------------------------------------------------
 
 local tabs = {
-	{ id = "aim", text = "АИМ", page = aimPage.frame, button = nil, bar = nil, label = nil },
-	{ id = "esp", text = "ESP", page = espPage.frame, button = nil, bar = nil, label = nil },
-	{ id = "chams", text = "ЧАМСЫ", page = chamsPage.frame, button = nil, bar = nil, label = nil },
-	{ id = "help", text = "ПОМОЩЬ", page = helpPage.frame, button = nil, bar = nil, label = nil },
+	{ id = "aim", text = "АИМ", icon = "A", page = aimPage.frame, button = nil, bar = nil, label = nil, badge = nil, badgeLabel = nil, active = false },
+	{ id = "esp", text = "ESP", icon = "E", page = espPage.frame, button = nil, bar = nil, label = nil, badge = nil, badgeLabel = nil, active = false },
+	{ id = "chams", text = "ЧАМСЫ", icon = "C", page = chamsPage.frame, button = nil, bar = nil, label = nil, badge = nil, badgeLabel = nil, active = false },
+	{ id = "help", text = "ПОМОЩЬ", icon = "?", page = helpPage.frame, button = nil, bar = nil, label = nil, badge = nil, badgeLabel = nil, active = false },
 }
 
 local sideHeight = MENU_H - HEADER_H - FOOTER_H
+
+local sideBg = create("Frame", {
+	Parent = menu,
+	Position = UDim2.fromOffset(0, HEADER_H),
+	Size = UDim2.fromOffset(SIDEBAR_W - 1, sideHeight),
+	BackgroundColor3 = Color3.fromRGB(12, 11, 22),
+	BackgroundTransparency = 0.2,
+	BorderSizePixel = 0,
+	ZIndex = 1,
+})
+create("UIGradient", {
+	Parent = sideBg,
+	Rotation = 90,
+	Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.1),
+		NumberSequenceKeypoint.new(1, 0.35),
+	}),
+})
+
 local sidebar = create("Frame", {
 	Parent = menu,
 	Position = UDim2.fromOffset(0, HEADER_H),
 	Size = UDim2.fromOffset(SIDEBAR_W, sideHeight),
 	BackgroundTransparency = 1,
+	ZIndex = 2,
 })
 
 create("Frame", {
 	Parent = sidebar,
 	Position = UDim2.fromOffset(SIDEBAR_W - 1, 0),
 	Size = UDim2.fromOffset(1, sideHeight),
-	BackgroundColor3 = COLORS.panel2,
-	BackgroundTransparency = 0.45,
+	BackgroundColor3 = COLORS.panel3,
+	BackgroundTransparency = 0.5,
 	BorderSizePixel = 0,
+})
+
+create("TextLabel", {
+	Parent = sidebar,
+	BackgroundTransparency = 1,
+	Position = UDim2.fromOffset(18, 11),
+	Size = UDim2.fromOffset(120, 14),
+	Font = Enum.Font.GothamBold,
+	Text = "Н А В И Г А Ц И Я",
+	TextSize = 8,
+	TextColor3 = COLORS.muted2,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextYAlignment = Enum.TextYAlignment.Center,
 })
 
 local function selectTab(id)
 	for _, tab in ipairs(tabs) do
 		local active = tab.id == id
+		tab.active = active
 		tab.page.Visible = active
 		tab.button.BackgroundColor3 = active and COLORS.navActive or COLORS.panel
 		tab.button.BackgroundTransparency = active and 0 or 1
+		tab.buttonStroke.Color = active and COLORS.accent or COLORS.panel3
+		tab.buttonStroke.Transparency = active and 0.35 or 1
 		tab.bar.Visible = active
 		tab.label.TextColor3 = active and COLORS.text or COLORS.muted
+		tab.badge.BackgroundColor3 = active and COLORS.accent or COLORS.panel2
+		tab.badgeLabel.TextColor3 = active and Color3.fromRGB(255, 255, 255) or COLORS.muted
 		if active then
 			tab.page.CanvasPosition = Vector2.new(0, 0)
 		end
@@ -1235,87 +1813,159 @@ for i, tab in ipairs(tabs) do
 	local btn = create("TextButton", {
 		Parent = sidebar,
 		AutoButtonColor = false,
-		Position = UDim2.fromOffset(10, 12 + (i - 1) * 40),
-		Size = UDim2.fromOffset(SIDEBAR_W - 22, 34),
+		Position = UDim2.fromOffset(11, 34 + (i - 1) * 44),
+		Size = UDim2.fromOffset(SIDEBAR_W - 22, 38),
 		BackgroundColor3 = COLORS.panel,
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		Text = "",
+		ZIndex = 3,
 	})
-	create("UICorner", { Parent = btn, CornerRadius = UDim.new(0, 8) })
+	create("UICorner", { Parent = btn, CornerRadius = UDim.new(0, 10) })
+	local btnStroke = create("UIStroke", { Parent = btn, Color = COLORS.panel3, Thickness = 1, Transparency = 1 })
 
 	local bar = create("Frame", {
 		Parent = btn,
-		Position = UDim2.fromOffset(0, 8),
+		Position = UDim2.fromOffset(0, 10),
 		Size = UDim2.fromOffset(3, 18),
-		BackgroundColor3 = COLORS.accent,
+		BackgroundColor3 = COLORS.accent2,
 		BorderSizePixel = 0,
 		Visible = false,
+		ZIndex = 5,
 	})
 	create("UICorner", { Parent = bar, CornerRadius = UDim.new(1, 0) })
+
+	local badge = create("Frame", {
+		Parent = btn,
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 10, 0.5, 0),
+		Size = UDim2.fromOffset(24, 24),
+		BackgroundColor3 = COLORS.panel2,
+		BorderSizePixel = 0,
+		ZIndex = 4,
+	})
+	create("UICorner", { Parent = badge, CornerRadius = UDim.new(0, 7) })
+
+	local badgeLabel = create("TextLabel", {
+		Parent = badge,
+		BackgroundTransparency = 1,
+		Size = UDim2.fromScale(1, 1),
+		Font = Enum.Font.GothamBlack,
+		Text = tab.icon,
+		TextSize = 10,
+		TextColor3 = COLORS.muted,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextYAlignment = Enum.TextYAlignment.Center,
+		ZIndex = 5,
+	})
 
 	local label = create("TextLabel", {
 		Parent = btn,
 		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(16, 0),
-		Size = UDim2.new(1, -16, 1, 0),
+		Position = UDim2.fromOffset(43, 0),
+		Size = UDim2.new(1, -43, 1, 0),
 		Font = Enum.Font.GothamBold,
 		Text = tab.text,
-		TextSize = 12,
+		TextSize = 11,
 		TextColor3 = COLORS.muted,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextYAlignment = Enum.TextYAlignment.Center,
+		ZIndex = 4,
 	})
 
 	tab.button = btn
+	tab.buttonStroke = btnStroke
 	tab.bar = bar
 	tab.label = label
+	tab.badge = badge
+	tab.badgeLabel = badgeLabel
+
+	btn.MouseEnter:Connect(function()
+		if not tab.active then
+			btn.BackgroundColor3 = COLORS.panel
+			btn.BackgroundTransparency = 0.45
+			btnStroke.Color = COLORS.panel3
+			btnStroke.Transparency = 0.4
+		end
+	end)
+	btn.MouseLeave:Connect(function()
+		if not tab.active then
+			btn.BackgroundTransparency = 1
+			btnStroke.Transparency = 1
+		end
+	end)
 
 	btn.Activated:Connect(function()
 		selectTab(tab.id)
 	end)
 end
 
-create("TextLabel", {
+-- нижняя подсказка в сайдбаре
+local sideTip = create("Frame", {
 	Parent = sidebar,
+	Position = UDim2.fromOffset(11, sideHeight - 86),
+	Size = UDim2.fromOffset(SIDEBAR_W - 22, 74),
+	BackgroundColor3 = COLORS.panel,
+	BackgroundTransparency = 0.12,
+	BorderSizePixel = 0,
+	ZIndex = 3,
+})
+create("UICorner", { Parent = sideTip, CornerRadius = UDim.new(0, 10) })
+create("UIStroke", { Parent = sideTip, Color = COLORS.panel3, Thickness = 1, Transparency = 0.5 })
+create("TextLabel", {
+	Parent = sideTip,
 	BackgroundTransparency = 1,
-	Position = UDim2.fromOffset(10, sideHeight - 46),
-	Size = UDim2.fromOffset(SIDEBAR_W - 22, 36),
+	Position = UDim2.fromOffset(10, 7),
+	Size = UDim2.new(1, -20, 0, 14),
+	Font = Enum.Font.GothamBold,
+	Text = "Б И Н Д Ы",
+	TextSize = 8,
+	TextColor3 = COLORS.accent2,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	ZIndex = 4,
+})
+create("TextLabel", {
+	Parent = sideTip,
+	BackgroundTransparency = 1,
+	Position = UDim2.fromOffset(10, 22),
+	Size = UDim2.new(1, -20, 1, -28),
 	Font = Enum.Font.Gotham,
-	Text = "«БИНД» — круглая кнопка\nна экране для функции",
-	TextSize = 9,
+	Text = "Круглая кнопка на экране: тап — вкл/выкл, перетаскивание — переместить.",
+	TextSize = 8,
 	TextColor3 = COLORS.muted,
 	TextWrapped = true,
-	TextXAlignment = Enum.TextXAlignment.Center,
-	TextYAlignment = Enum.TextYAlignment.Center,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextYAlignment = Enum.TextYAlignment.Top,
+	ZIndex = 4,
 })
 
 selectTab("aim")
 
--- Футер (подсказка, как в нижней строке референса)
+-- Футер
 local footer = create("Frame", {
 	Parent = menu,
 	Position = UDim2.new(0, 0, 1, -FOOTER_H),
 	Size = UDim2.fromOffset(MENU_W, FOOTER_H),
 	BackgroundTransparency = 1,
+	ZIndex = 3,
 })
 create("Frame", {
 	Parent = footer,
 	Position = UDim2.fromOffset(0, 0),
 	Size = UDim2.new(1, 0, 0, 1),
-	BackgroundColor3 = COLORS.panel2,
+	BackgroundColor3 = COLORS.panel3,
 	BackgroundTransparency = 0.45,
 	BorderSizePixel = 0,
 })
 create("TextLabel", {
 	Parent = footer,
 	BackgroundTransparency = 1,
-	Position = UDim2.fromOffset(16, 0),
-	Size = UDim2.new(1, -220, 1, 0),
-	Font = Enum.Font.Gotham,
-	Text = "БИНД — плавающая кнопка • тап — вкл/выкл • перетаскивай",
-	TextSize = 9,
-	TextColor3 = COLORS.muted,
+	Position = UDim2.fromOffset(18, 0),
+	Size = UDim2.new(1, -290, 1, 0),
+	Font = Enum.Font.GothamBold,
+	Text = "AIMBOT SUITE  •  v7.0",
+	TextSize = 8,
+	TextColor3 = COLORS.muted2,
 	TextXAlignment = Enum.TextXAlignment.Left,
 	TextYAlignment = Enum.TextYAlignment.Center,
 })
@@ -1323,38 +1973,67 @@ create("TextLabel", {
 	Parent = footer,
 	BackgroundTransparency = 1,
 	AnchorPoint = Vector2.new(1, 0.5),
-	Position = UDim2.new(1, -12, 0.5, 0),
-	Size = UDim2.fromOffset(190, 16),
+	Position = UDim2.new(1, -14, 0.5, 0),
+	Size = UDim2.fromOffset(260, 16),
 	Font = Enum.Font.Gotham,
-	Text = isTouchDevice() and "Кнопка «МЕНЮ» — свернуть" or "RightShift — меню",
-	TextSize = 9,
-	TextColor3 = COLORS.muted,
+	Text = isTouchDevice() and "Кристалл меню — свернуть / открыть" or "RightShift — открыть / скрыть меню",
+	TextSize = 8,
+	TextColor3 = COLORS.muted2,
 	TextXAlignment = Enum.TextXAlignment.Right,
 	TextYAlignment = Enum.TextYAlignment.Center,
 })
 
--- Статус в шапке: цель аима, если аимбот включён, иначе наличие игроков/NPC
+-- Статус в шапке: цель аима или наличие игроков/NPC
 task.spawn(function()
 	while true do
 		if CONFIG.aimbot then
 			if currentAimTarget then
-				statusLabel.Text = "● Цель: " .. currentAimTarget
-				statusLabel.TextColor3 = COLORS.accent
+				local shortName = tostring(currentAimTarget)
+				if #shortName > 17 then
+					shortName = string.sub(shortName, 1, 16) .. "…"
+				end
+				statusLabel.Text = "Цель: " .. shortName
+				statusLabel.TextColor3 = COLORS.accent2
+				statusDot.BackgroundColor3 = COLORS.accent2
 			else
-				statusLabel.Text = "● Нет цели"
+				statusLabel.Text = "Нет цели"
 				statusLabel.TextColor3 = COLORS.muted
+				statusDot.BackgroundColor3 = COLORS.muted
 			end
 		else
 			local found = #Players:GetPlayers() > 1 or #npcList > 0
 			if found then
-				statusLabel.Text = "● Игрок найден"
-				statusLabel.TextColor3 = COLORS.accent
+				statusLabel.Text = "Игрок найден"
+				statusLabel.TextColor3 = COLORS.success
+				statusDot.BackgroundColor3 = COLORS.success
 			else
-				statusLabel.Text = "● Игроков нет"
+				statusLabel.Text = "Игроков нет"
 				statusLabel.TextColor3 = COLORS.muted
+				statusDot.BackgroundColor3 = COLORS.muted
 			end
 		end
 		task.wait(0.35)
+	end
+end)
+
+-- лёгкая анимация кристаллов (парение и пульсация свечения)
+RunService.RenderStepped:Connect(function()
+	local t = os.clock()
+	if menuCrystal and menuCrystal.root and menuCrystal.root.Parent then
+		menuCrystal.root.Rotation = math.sin(t * 1.35) * 5
+		if menuCrystal.glow then
+			menuCrystal.glow.BackgroundTransparency = 0.82 + math.sin(t * 2.6) * 0.05
+			menuCrystal.glow.UIStroke.Transparency = 0.76 + math.sin(t * 2.6) * 0.06
+		end
+		if menuCrystal.shine then
+			menuCrystal.shine.BackgroundTransparency = 0.24 + math.sin(t * 2.0) * 0.07
+		end
+	end
+	if loaderCrystal and loaderCrystal.root and loaderCrystal.root.Parent then
+		loaderCrystal.root.Rotation = math.sin(t * 1.2) * 5
+		if loaderCrystal.glow then
+			loaderCrystal.glow.BackgroundTransparency = 0.8 + math.sin(t * 2.4) * 0.05
+		end
 	end
 end)
 
@@ -1366,7 +2045,7 @@ local fovGui = create("ScreenGui", {
 	Name = "AimbotFov",
 	ResetOnSpawn = false,
 	IgnoreGuiInset = true,
-	DisplayOrder = 20,
+	DisplayOrder = 9998,
 	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 	Parent = playerGui,
 })
@@ -1409,7 +2088,7 @@ local DEAD_CONTAINER_STRONG = {
 }
 local DEAD_CONTAINER_EXACT = {
 	dead = true, corpses = true, ragdolls = true, spectators = true, ghosts = true,
-	deadfolder = true, debris = true,
+	deadfolder = true,
 }
 
 local deadTargets = {} -- [character] = os.clock() + 5 (чёрный список после смерти)
@@ -1439,17 +2118,24 @@ local function isDeadLikeName(name, isPlayer)
 	return false
 end
 
+local function isDeadContainerName(name)
+	local n = normalizeName(name)
+	if DEAD_CONTAINER_EXACT[n] then
+		return true
+	end
+	for _, part in ipairs(DEAD_CONTAINER_STRONG) do
+		if string.find(n, part, 1, true) then
+			return true
+		end
+	end
+	return false
+end
+
 local function isDeadContainer(character)
 	local parent = character.Parent
 	while parent and parent ~= Workspace and parent ~= game do
-		local n = normalizeName(parent.Name)
-		if DEAD_CONTAINER_EXACT[n] then
+		if isDeadContainerName(parent.Name) then
 			return true
-		end
-		for _, part in ipairs(DEAD_CONTAINER_STRONG) do
-			if string.find(n, part, 1, true) then
-				return true
-			end
 		end
 		parent = parent.Parent
 	end
@@ -1474,24 +2160,36 @@ local function isCharacterDead(character, humanoid, otherPlayer)
 		end
 		deadTargets[character] = nil
 	end
-	if isDeadLikeName(character.Name, otherPlayer ~= nil) or isDeadContainer(character) then
-		return true
-	end
-	-- Некоторые игры помечают трупы атрибутами
-	for _, attr in ipairs({ "Dead", "IsDead" }) do
-		local ok, v = pcall(function()
-			return character:GetAttribute(attr)
-		end)
-		if ok and v == true then
+	-- Имя трупа/обломка. У настоящего игрока имя персонажа обычно совпадает
+	-- с ником; если игра переименовала модель в DeadBody/Ragdoll — отсекаем.
+	if isDeadLikeName(character.Name, otherPlayer ~= nil) then
+		if otherPlayer == nil or normalizeName(character.Name) ~= normalizeName(otherPlayer.Name) then
 			return true
 		end
 	end
-	for _, attr in ipairs({ "Alive", "IsAlive" }) do
-		local ok, v = pcall(function()
-			return character:GetAttribute(attr)
-		end)
-		if ok and v == false then
+	-- Для настоящих игроков (Player.Character) не отсекаем по папкам и
+	-- атрибутам: некоторые игры кладут живых персонажей в странные контейнеры
+	-- или выставляют свои атрибуты. Хватает имени, здоровья и состояния.
+	if otherPlayer == nil then
+		if isDeadContainer(character) then
 			return true
+		end
+		-- Некоторые игры помечают трупы атрибутами
+		for _, attr in ipairs({ "Dead", "IsDead" }) do
+			local ok, v = pcall(function()
+				return character:GetAttribute(attr)
+			end)
+			if ok and v == true then
+				return true
+			end
+		end
+		for _, attr in ipairs({ "Alive", "IsAlive" }) do
+			local ok, v = pcall(function()
+				return character:GetAttribute(attr)
+			end)
+			if ok and v == false then
+				return true
+			end
 		end
 	end
 	if humanoid then
@@ -1513,6 +2211,8 @@ local function getCharacterRoot(character, humanoid)
 		or (humanoid and humanoid.RootPart)
 		or character.PrimaryPart
 		or character:FindFirstChildWhichIsA("BasePart")
+		or character:FindFirstChild("HumanoidRootPart", true)
+		or character:FindFirstChildWhichIsA("BasePart", true)
 	if root and root:IsA("BasePart") and root:IsDescendantOf(character) then
 		return root
 	end
@@ -1577,28 +2277,19 @@ end
 
 task.spawn(function()
 	local function scan(parent, depth, list)
-		if depth > 2 then
+		if depth > 4 then
 			return
 		end
 		for _, obj in ipairs(parent:GetChildren()) do
-			if isNpcModel(obj) then
-				table.insert(list, obj)
-			elseif obj:IsA("Folder") or (obj:IsA("Model") and obj:FindFirstChildWhichIsA("BasePart") == nil) then
-				-- NPC могут лежать внутри папок или моделей-групп;
-				-- обычные модели-декор и контейнеры трупов не сканируем
-				local n = normalizeName(obj.Name)
-				local skip = DEAD_CONTAINER_EXACT[n]
-				if not skip then
-					for _, part in ipairs(DEAD_CONTAINER_STRONG) do
-						if string.find(n, part, 1, true) then
-							skip = true
-							break
-						end
-					end
-				end
-				if not skip then
+			if obj:IsA("Model") then
+				if isNpcModel(obj) then
+					table.insert(list, obj)
+				elseif obj:FindFirstChildOfClass("Humanoid") == nil and not isDeadContainerName(obj.Name) then
+					-- Персонажи могут лежать внутри моделей-групп/арен.
 					scan(obj, depth + 1, list)
 				end
+			elseif obj:IsA("Folder") and not isDeadContainerName(obj.Name) then
+				scan(obj, depth + 1, list)
 			end
 		end
 	end
@@ -1606,22 +2297,14 @@ task.spawn(function()
 	while true do
 		local list = {}
 		for _, obj in ipairs(Workspace:GetChildren()) do
-			if isNpcModel(obj) then
-				table.insert(list, obj)
-			elseif obj:IsA("Folder") or (obj:IsA("Model") and obj:FindFirstChildWhichIsA("BasePart") == nil) then
-				local n = normalizeName(obj.Name)
-				local skip = DEAD_CONTAINER_EXACT[n]
-				if not skip then
-					for _, part in ipairs(DEAD_CONTAINER_STRONG) do
-						if string.find(n, part, 1, true) then
-							skip = true
-							break
-						end
-					end
-				end
-				if not skip then
+			if obj:IsA("Model") then
+				if isNpcModel(obj) then
+					table.insert(list, obj)
+				elseif obj:FindFirstChildOfClass("Humanoid") == nil and not isDeadContainerName(obj.Name) then
 					scan(obj, 1, list)
 				end
+			elseif obj:IsA("Folder") and not isDeadContainerName(obj.Name) then
+				scan(obj, 1, list)
 			end
 		end
 		npcList = list
@@ -1632,7 +2315,7 @@ task.spawn(function()
 				deadTargets[character] = nil
 			end
 		end
-		task.wait(0.5)
+		task.wait(0.75)
 	end
 end)
 
@@ -1715,10 +2398,13 @@ local function isVisible(camPos, targetPart, targetCharacter)
 	params.FilterDescendantsInstances = ignoreList
 
 	-- Несколько лучей подряд: прозрачные/невидимые препятствия (стёкла,
-	-- невидимые стены, триггеры) не считаем укрытием и пропускаем их.
+	-- невидимые стены, триггеры, кусты) не считаем укрытием и пропускаем их.
 	local origin = camPos
 	local destination = targetPart.Position
-	for _ = 1, 8 do
+	if (destination - origin).Magnitude < 0.01 then
+		return true
+	end
+	for _ = 1, 12 do
 		local result = Workspace:Raycast(origin, destination - origin, params)
 		if not result then
 			return true
@@ -1727,7 +2413,7 @@ local function isVisible(camPos, targetPart, targetCharacter)
 			return true
 		end
 		local hit = result.Instance
-		if hit:IsA("BasePart") and hit.Transparency >= 0.8 then
+		if hit and hit:IsA("BasePart") and (hit.Transparency >= 0.6 or hit.Name == "InvisibleWall" or hit.Name == "Barrier") then
 			table.insert(ignoreList, hit)
 			-- RaycastParams копирует таблицу внутрь себя, поэтому назначаем заново
 			params.FilterDescendantsInstances = ignoreList
@@ -1746,7 +2432,7 @@ local espGui = create("ScreenGui", {
 	Name = "AimbotESP",
 	ResetOnSpawn = false,
 	IgnoreGuiInset = true,
-	DisplayOrder = 10,
+	DisplayOrder = 9999,
 	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 	Parent = playerGui,
 })
@@ -1877,35 +2563,57 @@ local function updateESP(cam)
 
 			local visible = (not CONFIG.espVisible) or isVisible(camPos, root, character)
 			if dist <= CONFIG.espDistance and visible then
+				local rootSp = cam:WorldToViewportPoint(root.Position)
 				local cf, size = character:GetBoundingBox()
+				local half = size * 0.5
 				local corners = {
-					cf * Vector3.new(-size.X / 2, -size.Y / 2, 0),
-					cf * Vector3.new(size.X / 2, -size.Y / 2, 0),
-					cf * Vector3.new(-size.X / 2, size.Y / 2, 0),
-					cf * Vector3.new(size.X / 2, size.Y / 2, 0),
+					cf * Vector3.new(-half.X, -half.Y, -half.Z),
+					cf * Vector3.new(half.X, -half.Y, -half.Z),
+					cf * Vector3.new(-half.X, half.Y, -half.Z),
+					cf * Vector3.new(half.X, half.Y, -half.Z),
+					cf * Vector3.new(-half.X, -half.Y, half.Z),
+					cf * Vector3.new(half.X, -half.Y, half.Z),
+					cf * Vector3.new(-half.X, half.Y, half.Z),
+					cf * Vector3.new(half.X, half.Y, half.Z),
 				}
 
 				local minX, minY = math.huge, math.huge
 				local maxX, maxY = -math.huge, -math.huge
-				local allOnScreen = true
+				local projected = 0
 
-				for i = 1, 4 do
-					local sp, onScreen = cam:WorldToViewportPoint(corners[i])
-					if not onScreen or sp.Z <= 0 then
-						allOnScreen = false
-						break
+				-- Проецируем все 8 углов бокса (а не только по rootSp.Z):
+				-- крупная модель может быть видна, даже если её центр
+				-- проецируется за камеру/за экран.
+				for i = 1, 8 do
+					local sp = cam:WorldToViewportPoint(corners[i])
+					if sp.Z > 0 then
+						projected = projected + 1
+						minX = math.min(minX, sp.X)
+						maxX = math.max(maxX, sp.X)
+						minY = math.min(minY, sp.Y)
+						maxY = math.max(maxY, sp.Y)
 					end
-					minX = math.min(minX, sp.X)
-					maxX = math.max(maxX, sp.X)
-					minY = math.min(minY, sp.Y)
-					maxY = math.max(maxY, sp.Y)
+				end
+
+				-- Не требуем, чтобы все углы были на экране: цель у края или
+				-- частично за экраном тоже должна показываться. Но полностью
+				-- заэкранные цели не рисуем.
+				local onScreenPartially = projected > 0
+					and maxX >= 0 and minX <= viewport.X
+					and maxY >= 0 and minY <= viewport.Y
+
+				if onScreenPartially then
+					minX = math.clamp(minX, 0, viewport.X)
+					maxX = math.clamp(maxX, 0, viewport.X)
+					minY = math.clamp(minY, 0, viewport.Y)
+					maxY = math.clamp(maxY, 0, viewport.Y)
 				end
 
 				local width = maxX - minX
 				local height = maxY - minY
 
-				if allOnScreen and width >= 2 and height >= 2 then
-					used += 1
+				if onScreenPartially and width >= 2 and height >= 2 then
+					used = used + 1
 					if not espPool[used] then
 						espPool[used] = newESPObject()
 					end
@@ -1980,20 +2688,77 @@ local function updateESP(cam)
 end
 
 --------------------------------------------------------------------------------
--- ЧАМСЫ (Highlight)
+-- ЧАМСЫ (Highlight + BoxHandleAdornment)
 --------------------------------------------------------------------------------
 
 local chamsHighlights = {}
+local chamsBoxes = {} -- [character] = { [part] = BoxHandleAdornment }
+local chamsFolder = nil
+
+local function ensureChamsFolder()
+	if chamsFolder and chamsFolder.Parent then
+		return chamsFolder
+	end
+	chamsFolder = create("Folder", {
+		Name = "AimbotChams_" .. tostring(math.random(100000, 999999)),
+		Parent = Workspace,
+	})
+	return chamsFolder
+end
+
+chamsFolder = ensureChamsFolder()
+
+local function destroyCharacterChams(character)
+	local highlight = chamsHighlights[character]
+	if highlight then
+		pcall(function()
+			highlight:Destroy()
+		end)
+		chamsHighlights[character] = nil
+	end
+	local boxes = chamsBoxes[character]
+	if boxes then
+		for _, box in pairs(boxes) do
+			pcall(function()
+				box:Destroy()
+			end)
+		end
+		chamsBoxes[character] = nil
+	end
+end
+
+local function clearBoxLayers(character)
+	local boxes = chamsBoxes[character]
+	if boxes then
+		for _, box in pairs(boxes) do
+			pcall(function()
+				box:Destroy()
+			end)
+		end
+		chamsBoxes[character] = nil
+	end
+end
 
 local function updateChams(cam)
 	local camPos = cam.CFrame.Position
 	local active = {}
 
-	-- Убираем подсветку с удалённых персонажей
-	for character, highlight in pairs(chamsHighlights) do
-		if not character.Parent or not character:IsDescendantOf(Workspace) then
-			highlight:Destroy()
-			chamsHighlights[character] = nil
+	local folder = ensureChamsFolder()
+
+	for character in pairs(chamsHighlights) do
+		local ok, alive = pcall(function()
+			return character.Parent ~= nil and character:IsDescendantOf(Workspace)
+		end)
+		if not ok or not alive then
+			destroyCharacterChams(character)
+		end
+	end
+	for character in pairs(chamsBoxes) do
+		local ok, alive = pcall(function()
+			return character.Parent ~= nil and character:IsDescendantOf(Workspace)
+		end)
+		if not ok or not alive then
+			destroyCharacterChams(character)
 		end
 	end
 
@@ -2006,21 +2771,91 @@ local function updateChams(cam)
 		end
 
 		local function showCharacter(character, color)
+			if not character or not character.Parent then
+				return
+			end
+			local fill = math.clamp(CONFIG.chamsFill / 100, 0, 1)
+
+			-- Highlight: заливка + контур, видно сквозь стены при AlwaysOnTop.
+			-- Родитель — отдельная папка в Workspace, чтобы не трогать персонажа.
 			local highlight = chamsHighlights[character]
-			if not highlight then
-				highlight = Instance.new("Highlight")
-				highlight.Name = "AimChams"
-				highlight.Adornee = character
-				highlight.Parent = character
-				chamsHighlights[character] = highlight
+			if not highlight or not highlight.Parent then
+				local okCreate, created = pcall(function()
+					local h = Instance.new("Highlight")
+					h.Name = "AimChams"
+					h.Adornee = character
+					h.Parent = folder
+					return h
+				end)
+				if okCreate and created then
+					highlight = created
+					chamsHighlights[character] = highlight
+				end
 			end
 
-			highlight.Enabled = true
-			highlight.FillColor = color
-			highlight.OutlineColor = color:Lerp(Color3.fromRGB(255, 255, 255), 0.45)
-			highlight.FillTransparency = 1 - math.clamp(CONFIG.chamsFill / 100, 0, 1)
-			highlight.OutlineTransparency = CONFIG.chamsOutline and 0.05 or 1
-			highlight.DepthMode = CONFIG.chamsWalls and Enum.HighlightDepthMode.AlwaysOnTop or Enum.HighlightDepthMode.Occluded
+			if highlight then
+				highlight.Enabled = true
+				highlight.Adornee = character
+				highlight.FillColor = color
+				highlight.OutlineColor = color:Lerp(Color3.fromRGB(255, 255, 255), 0.45)
+				highlight.FillTransparency = 1 - fill
+				highlight.OutlineTransparency = CONFIG.chamsOutline and 0.05 or 1
+				highlight.DepthMode = CONFIG.chamsWalls and Enum.HighlightDepthMode.AlwaysOnTop or Enum.HighlightDepthMode.Occluded
+			end
+
+			-- BoxHandleAdornment на каждой части: надёжный запасной слой,
+			-- если Highlight не отображается из-за лимита/настроек игры.
+			if CONFIG.chamsBoxes then
+				local boxes = chamsBoxes[character]
+				if not boxes then
+					boxes = {}
+					chamsBoxes[character] = boxes
+				end
+				local seenParts = {}
+				local boxTransparency = math.clamp(0.72 - fill * 0.45, 0.1, 0.85)
+				for _, desc in ipairs(character:GetDescendants()) do
+					if desc:IsA("BasePart") and desc.Transparency < 1 and desc.Size.Magnitude > 0.15 then
+						seenParts[desc] = true
+						local box = boxes[desc]
+						if not box or not box.Parent then
+							box = nil
+							local okBox, createdBox = pcall(function()
+								local b = Instance.new("BoxHandleAdornment")
+								b.Name = "AimChamBox"
+								b.Adornee = desc
+								b.AlwaysOnTop = CONFIG.chamsWalls
+								b.Color3 = color
+								b.Transparency = boxTransparency
+								b.Size = desc.Size + Vector3.new(0.06, 0.06, 0.06)
+								b.Parent = folder
+								return b
+							end)
+							if okBox and createdBox then
+								box = createdBox
+								boxes[desc] = box
+							end
+						end
+						if box and box.Parent then
+							box.Adornee = desc
+							box.AlwaysOnTop = CONFIG.chamsWalls
+							box.Color3 = color
+							box.Transparency = boxTransparency
+							box.Size = desc.Size + Vector3.new(0.06, 0.06, 0.06)
+						end
+					end
+				end
+				for part, box in pairs(boxes) do
+					if not seenParts[part] or not box.Parent then
+						pcall(function()
+							box:Destroy()
+						end)
+						boxes[part] = nil
+					end
+				end
+			else
+				clearBoxLayers(character)
+			end
+
 			active[character] = true
 		end
 
@@ -2041,8 +2876,16 @@ local function updateChams(cam)
 	end
 
 	for character, highlight in pairs(chamsHighlights) do
-		if not active[character] and highlight.Enabled then
-			highlight.Enabled = false
+		if not active[character] then
+			if highlight.Enabled then
+				highlight.Enabled = false
+			end
+			clearBoxLayers(character)
+		end
+	end
+	for character in pairs(chamsBoxes) do
+		if not active[character] then
+			destroyCharacterChams(character)
 		end
 	end
 end
@@ -2069,6 +2912,40 @@ local function getAimPoint(part)
 	return pos
 end
 
+-- Сервисы виртуального ввода (в executor'е доступны даже без глобальных функций)
+local VIM = nil
+do
+	local ok, svc = pcall(function()
+		return game:GetService("VirtualInputManager")
+	end)
+	if ok then
+		VIM = svc
+	end
+end
+
+local VirtualUserSvc = nil
+do
+	local ok, svc = pcall(function()
+		return game:GetService("VirtualUser")
+	end)
+	if ok then
+		VirtualUserSvc = svc
+	end
+end
+
+local virtualInput = nil
+do
+	local ok, vi = pcall(function()
+		if UserInputService.CreateVirtualInput then
+			return UserInputService:CreateVirtualInput()
+		end
+		return nil
+	end)
+	if ok then
+		virtualInput = vi
+	end
+end
+
 -- mousemoverel из executor'а (Delta и др.), если доступен
 local aimMouseFn = nil
 do
@@ -2078,36 +2955,90 @@ do
 		end
 		return nil
 	end
-	local ok, fn = pcall(function()
-		return mousemoverel
-	end)
-	if ok then
-		aimMouseFn = pick(fn)
-	end
-	if not aimMouseFn then
-		ok, fn = pcall(function()
-			return syn and syn.mousemoverel
-		end)
+	local sources = {
+		function() return mousemoverel end,
+		function() return syn and syn.mousemoverel end,
+		function() return getgenv and getgenv().mousemoverel end,
+		function() return getglobal and getglobal().mousemoverel end,
+	}
+	for _, getter in ipairs(sources) do
+		local ok, fn = pcall(getter)
 		if ok then
 			aimMouseFn = pick(fn)
+			if aimMouseFn then
+				break
+			end
 		end
 	end
-	if not aimMouseFn then
-		ok, fn = pcall(function()
-			return getgenv and getgenv().mousemoverel
+end
+
+-- Все доступные способы относительного движения мыши
+local mouseDeltaBackends = {}
+do
+	if aimMouseFn then
+		table.insert(mouseDeltaBackends, { name = "mousemoverel", fn = aimMouseFn })
+	end
+
+	local vimDelta = nil
+	if VIM then
+		pcall(function()
+			local fn = VIM.SendMouseMoveDeltaEvent
+			if type(fn) == "function" then
+				vimDelta = fn
+			end
 		end)
-		if ok then
-			aimMouseFn = pick(fn)
-		end
 	end
-	if not aimMouseFn then
-		ok, fn = pcall(function()
-			return getglobal and getglobal().mousemoverel
+	if vimDelta then
+		table.insert(mouseDeltaBackends, {
+			name = "VIM",
+			fn = function(dx, dy)
+				local ok = pcall(vimDelta, VIM, dx, dy, game)
+				if not ok then
+					local ok2 = pcall(vimDelta, VIM, dx, dy, playerGui)
+					if not ok2 then
+						error("VIM delta failed")
+					end
+				end
+			end,
+		})
+	end
+
+	if virtualInput then
+		local viDelta = nil
+		pcall(function()
+			viDelta = virtualInput.SendMouseDelta
 		end)
-		if ok then
-			aimMouseFn = pick(fn)
+		if type(viDelta) == "function" then
+			table.insert(mouseDeltaBackends, {
+				name = "VirtualInput",
+				fn = function(dx, dy)
+					viDelta(virtualInput, Vector2.new(dx, dy))
+				end,
+			})
 		end
 	end
+end
+
+local function hasMouseDelta()
+	return #mouseDeltaBackends > 0
+end
+
+local function mouseBackendNames()
+	local names = {}
+	for _, backend in ipairs(mouseDeltaBackends) do
+		table.insert(names, backend.name)
+	end
+	return #names > 0 and table.concat(names, "/") or "нет"
+end
+
+local function sendMouseDelta(dx, dy)
+	for _, backend in ipairs(mouseDeltaBackends) do
+		local ok = pcall(backend.fn, dx, dy)
+		if ok then
+			return backend.name
+		end
+	end
+	return nil
 end
 
 -- Функции выстрела из executor'а (Delta, ExLoader и др.)
@@ -2160,16 +3091,67 @@ do
 	end
 end
 
+local vimClickFn = nil
+if VIM then
+	pcall(function()
+		local fn = VIM.SendMouseButtonEvent
+		if type(fn) == "function" then
+			vimClickFn = fn
+		end
+	end)
+end
+
+local virtualUserClickFn = nil
+if VirtualUserSvc then
+	pcall(function()
+		local fn = VirtualUserSvc.ClickButton1
+		if type(fn) == "function" then
+			virtualUserClickFn = fn
+		end
+	end)
+end
+
+local virtualInputClickFn = nil
+local virtualInputTouchFn = nil
+if virtualInput then
+	pcall(function()
+		local fn = virtualInput.SendMouseButton
+		if type(fn) == "function" then
+			virtualInputClickFn = fn
+		end
+	end)
+	pcall(function()
+		local fn = virtualInput.SendTouch
+		if type(fn) == "function" then
+			virtualInputTouchFn = fn
+		end
+	end)
+end
+
+local vimTouchFn = nil
+if VIM then
+	pcall(function()
+		local fn = VIM.SendTouchEvent
+		if type(fn) == "function" then
+			vimTouchFn = fn
+		end
+	end)
+end
+
 local AIM_METHOD_NAMES = {
 	auto = "Авто",
 	camera = "Камера",
 	mouse = "Мышь",
 	body = "Тело",
+	scriptable = "Scriptable",
 }
 
 local TRIGGER_MODE_NAMES = {
 	auto = "Авто",
 	mouse = "Мышь",
+	vim = "VIM",
+	touch = "Touch",
+	virtualuser = "VirtualUser",
 	activate = "Активация",
 }
 
@@ -2287,10 +3269,76 @@ local cameraBlockScore = 0
 local pendingAimCF = nil
 local pendingAimTime = 0
 
--- Дополнительно применяем поворот камеры в RenderStepped: некоторые игры
--- перезаписывают камеру после BindToRenderStep. Повтор того же CFrame безопасен
--- и не даёт камере «отскочить» от цели.
-RunService.RenderStepped:Connect(function()
+-- Принудительный Scriptable-режим камеры (для игр, которые перезаписывают
+-- CFrame камеры каждый кадр). Позиция камеры следует за персонажем через
+-- сохранённое смещение, а взгляд направляется на цель.
+local scriptableActive = false
+local savedCameraType = nil
+local scriptableOffset = nil
+local lastAimTargetTime = 0
+
+local function getLocalRoot()
+	local character = player.Character
+	if not character then
+		return nil
+	end
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	return getCharacterRoot(character, humanoid)
+end
+
+local function activateScriptableCamera(cam)
+	if not cam then
+		return false
+	end
+	if scriptableActive then
+		return true
+	end
+	local okType, oldType = pcall(function()
+		return cam.CameraType
+	end)
+	savedCameraType = (okType and oldType ~= Enum.CameraType.Scriptable) and oldType or Enum.CameraType.Custom
+	scriptableOffset = nil
+	local root = getLocalRoot()
+	if root then
+		-- храним смещение камеры от корпуса в мировых координатах, чтобы
+		-- камера не крутилась вокруг персонажа при повороте его модели
+		local okOff, off = pcall(function()
+			return cam.CFrame.Position - root.Position
+		end)
+		if okOff and off then
+			scriptableOffset = off
+		end
+	end
+	local okSet = pcall(function()
+		cam.CameraType = Enum.CameraType.Scriptable
+	end)
+	if not okSet then
+		savedCameraType = nil
+		scriptableOffset = nil
+		return false
+	end
+	scriptableActive = true
+	return true
+end
+
+local function releaseScriptableCamera(cam)
+	if not scriptableActive then
+		return
+	end
+	scriptableActive = false
+	scriptableOffset = nil
+	pendingAimCF = nil
+	if cam and savedCameraType ~= nil then
+		pcall(function()
+			if cam.CameraType == Enum.CameraType.Scriptable then
+				cam.CameraType = savedCameraType
+			end
+		end)
+	end
+	savedCameraType = nil
+end
+
+local function reapplyPendingCamera()
 	local cam = Workspace.CurrentCamera
 	if not cam or not pendingAimCF then
 		return
@@ -2298,13 +3346,39 @@ RunService.RenderStepped:Connect(function()
 	if not CONFIG.aimbot or cameraTestActive then
 		return
 	end
+	if scriptableActive then
+		pcall(function()
+			if cam.CameraType ~= Enum.CameraType.Scriptable then
+				cam.CameraType = Enum.CameraType.Scriptable
+			end
+		end)
+	end
 	if os.clock() - pendingAimTime <= 0.1 then
 		cam.CFrame = pendingAimCF
 	end
-end)
+end
+
+-- Дополнительно применяем поворот камеры в RenderStepped и Heartbeat:
+-- некоторые игры перезаписывают камеру после BindToRenderStep. Повтор того же
+-- CFrame безопасен и не даёт камере «отскочить» от цели.
+RunService.RenderStepped:Connect(reapplyPendingCamera)
+RunService.Heartbeat:Connect(reapplyPendingCamera)
+
+local lastWarnAt = {}
+local function safeCall(label, fn, ...)
+	local ok, err = pcall(fn, ...)
+	if not ok then
+		local now = os.clock()
+		if (lastWarnAt[label] or 0) + 4 < now then
+			lastWarnAt[label] = now
+			warn("[Aimbot] " .. label .. ": " .. tostring(err))
+		end
+	end
+	return ok
+end
 
 local function isCameraBlocked()
-	return cameraTestBlocked or cameraBlockScore >= 12
+	return cameraTestBlocked or cameraBlockScore >= 6
 end
 
 local lastTriggerFire = 0
@@ -2329,7 +3403,17 @@ local function fireCurrentTool()
 	return fired
 end
 
-local function fireMouseClick()
+local function getClickPosition()
+	local cam = Workspace.CurrentCamera
+	local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
+	if menu and menu.Visible then
+		-- при открытом меню кликаем в угол, чтобы не нажать кнопки меню
+		return Vector2.new(math.max(4, vp.X - 8), math.max(4, vp.Y - 8))
+	end
+	return Vector2.new(vp.X / 2, vp.Y / 2)
+end
+
+local function clickExecutor()
 	if fireMouseClickFn then
 		local ok = pcall(fireMouseClickFn)
 		if ok then
@@ -2350,15 +3434,164 @@ local function fireMouseClick()
 	return false
 end
 
+local function clickVim(pos)
+	if not vimClickFn then
+		return false
+	end
+	local downOk = pcall(vimClickFn, VIM, pos.X, pos.Y, 0, true, game, 0)
+	if not downOk then
+		downOk = pcall(vimClickFn, VIM, pos.X, pos.Y, 0, true, playerGui, 0)
+	end
+	pcall(vimClickFn, VIM, pos.X, pos.Y, 0, false, game, 0)
+	pcall(vimClickFn, VIM, pos.X, pos.Y, 0, false, playerGui, 0)
+	return downOk
+end
+
+local function clickVirtualUser(pos)
+	if not virtualUserClickFn then
+		return false
+	end
+	return pcall(virtualUserClickFn, VirtualUserSvc, pos)
+end
+
+local function clickVirtualInput(pos)
+	if not virtualInput then
+		return false
+	end
+	local sent = false
+	if virtualInputClickFn then
+		local ok1 = pcall(virtualInputClickFn, virtualInput, pos, Enum.UserInputType.MouseButton1, true, 0)
+		local ok2 = pcall(virtualInputClickFn, virtualInput, pos, Enum.UserInputType.MouseButton1, false, 0)
+		sent = sent or ok1 or ok2
+	end
+	if not sent and virtualInputTouchFn then
+		local ok1 = pcall(virtualInputTouchFn, virtualInput, 1, Enum.UserInputState.Begin, pos)
+		local ok2 = pcall(virtualInputTouchFn, virtualInput, 1, Enum.UserInputState.End, pos)
+		sent = sent or ok1 or ok2
+	end
+	return sent
+end
+
+local touchButtonCache = nil
+local touchButtonCheck = 0
+
+local function findTouchFireButton()
+	local now = os.clock()
+	if touchButtonCache and touchButtonCache.Parent and now - touchButtonCheck < 1 then
+		return touchButtonCache
+	end
+	touchButtonCheck = now
+	touchButtonCache = nil
+	local touchGui = playerGui:FindFirstChild("TouchGui")
+	local roots = {}
+	if touchGui then
+		table.insert(roots, touchGui)
+	end
+	-- некоторые игры рисуют свои мобильные кнопки огня прямо в PlayerGui
+	for _, child in ipairs(playerGui:GetChildren()) do
+		if child ~= touchGui and child:IsA("ScreenGui") and not string.find(child.Name, "Aimbot", 1, true) then
+			table.insert(roots, child)
+		end
+	end
+	for _, root in ipairs(roots) do
+		for _, d in ipairs(root:GetDescendants()) do
+			if d:IsA("GuiButton") then
+				local n = string.lower(d.Name)
+				if string.find(n, "fire", 1, true)
+					or string.find(n, "shoot", 1, true)
+					or string.find(n, "attack", 1, true)
+					or string.find(n, "weapon", 1, true) then
+					touchButtonCache = d
+					return d
+				end
+			end
+		end
+	end
+	return nil
+end
+
+local function clickTouch()
+	local cam = Workspace.CurrentCamera
+	local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
+	local touchPos = Vector2.new(vp.X * 0.82, vp.Y * 0.72)
+	local btn = findTouchFireButton()
+	if btn then
+		touchPos = btn.AbsolutePosition + btn.AbsoluteSize * 0.5
+	end
+	if vimTouchFn then
+		local ok1 = pcall(vimTouchFn, VIM, 1, Enum.UserInputState.Begin, touchPos.X, touchPos.Y)
+		if ok1 then
+			pcall(vimTouchFn, VIM, 1, Enum.UserInputState.End, touchPos.X, touchPos.Y)
+			return true
+		end
+	end
+	if virtualInputTouchFn then
+		local ok1 = pcall(virtualInputTouchFn, virtualInput, 1, Enum.UserInputState.Begin, touchPos)
+		if ok1 then
+			pcall(virtualInputTouchFn, virtualInput, 1, Enum.UserInputState.End, touchPos)
+			return true
+		end
+	end
+	return false
+end
+
+local function fireByMode(mode, pos)
+	if mode == "activate" then
+		return fireCurrentTool() and "активация" or nil
+	end
+	if mode == "vim" then
+		return clickVim(pos) and "VIM" or nil
+	end
+	if mode == "touch" then
+		return clickTouch() and "Touch" or nil
+	end
+	if mode == "virtualuser" then
+		return clickVirtualUser(pos) and "VirtualUser" or nil
+	end
+	if mode == "mouse" then
+		if clickExecutor() then
+			return "мышь"
+		end
+		if clickVim(pos) then
+			return "VIM"
+		end
+		return nil
+	end
+	-- auto: пробуем все доступные способы ввода за один вызов. Лишние
+	-- клики в одном кадре игра обычно игнорирует по скорострельности,
+	-- зато хотя бы один способ гарантированно сработает на телефоне/ПК.
+	local used = {}
+	if clickExecutor() then
+		table.insert(used, "мышь")
+	end
+	if clickVim(pos) then
+		table.insert(used, "VIM")
+	end
+	if UserInputService.TouchEnabled and clickTouch() then
+		table.insert(used, "Touch")
+	end
+	if clickVirtualUser(pos) then
+		table.insert(used, "VU")
+	end
+	if clickVirtualInput(pos) then
+		table.insert(used, "VI")
+	end
+	if #used == 0 then
+		if fireCurrentTool() then
+			table.insert(used, "активация")
+		end
+	end
+	if #used > 0 then
+		return table.concat(used, "+")
+	end
+	return nil
+end
+
 local function updateTriggerBot(cam)
 	if not CONFIG.triggerEnabled then
 		triggerDiag.state = "выкл"
 		triggerDiag.method = "-"
 		triggerDiag.targetName = nil
-		return
-	end
-	if menu.Visible then
-		triggerDiag.state = "меню открыто"
 		return
 	end
 	if cameraTestActive then
@@ -2409,25 +3642,8 @@ local function updateTriggerBot(cam)
 
 	triggerDiag.targetName = target.name
 
-	local mode = CONFIG.triggerMode
-	local used = nil
-	if mode == "activate" then
-		if fireCurrentTool() then
-			used = "активация"
-		end
-	elseif mode == "mouse" then
-		if fireMouseClick() then
-			used = "мышь"
-		elseif fireCurrentTool() then
-			used = "активация"
-		end
-	else
-		if fireMouseClick() then
-			used = "мышь"
-		elseif fireCurrentTool() then
-			used = "активация"
-		end
-	end
+	local pos = getClickPosition()
+	local used = fireByMode(CONFIG.triggerMode, pos)
 
 	if used then
 		lastTriggerFire = now
@@ -2444,9 +3660,15 @@ local function updateDiagLabel()
 		return
 	end
 	local testText = cameraTestActive and "идёт..." or cameraTestResult
-	local mouseText = aimMouseFn and "есть" or "нет"
+	local mouseText = mouseBackendNames()
 	local methodText = AIM_METHOD_NAMES[CONFIG.aimMethod] or tostring(CONFIG.aimMethod)
-	local fireText = fireMouseClickFn and "есть" or (fireMousePressFn and "press" or "нет")
+	local fireFlags = {}
+	if vimClickFn then table.insert(fireFlags, "VIM") end
+	if fireMouseClickFn or fireMousePressFn then table.insert(fireFlags, "мышь") end
+	if vimTouchFn or virtualInputTouchFn then table.insert(fireFlags, "Touch") end
+	if virtualUserClickFn then table.insert(fireFlags, "VU") end
+	if virtualInputClickFn then table.insert(fireFlags, "VI") end
+	local fireText = #fireFlags > 0 and table.concat(fireFlags, "/") or "нет"
 
 	local triggerText
 	if not CONFIG.triggerEnabled then
@@ -2463,13 +3685,13 @@ local function updateDiagLabel()
 
 	if not CONFIG.aimbot then
 		aimDiagLabel.Text = string.format(
-			"Аимбот выключен.\nМетод: %s  •  mousemoverel: %s  •  мышь: %s\nТест камеры: %s\nТриггер: %s",
-			methodText, mouseText, fireText, testText, triggerText
+			"Аимбот выключен.\nМетод: %s  •  ввод мыши: %s\nТест камеры: %s  •  выстрел: %s\nТриггер: %s",
+			methodText, mouseText, testText, fireText, triggerText
 		)
 	else
 		local blockedText = isCameraBlocked() and "да" or "нет"
 		aimDiagLabel.Text = string.format(
-			"Целей: %d  •  в дистанции: %d  •  в FOV: %d  •  прошло проверок: %d\nМетод: %s (%s)  •  камера сбрасывается игрой: %s\nТест камеры: %s  •  mousemoverel: %s  •  мышь: %s\nТриггер: %s",
+			"Целей: %d  •  в дистанции: %d  •  в FOV: %d  •  прошло проверок: %d\nМетод: %s (%s)  •  камера сбрасывается игрой: %s\nТест камеры: %s  •  ввод мыши: %s\nВыстрел: %s  •  Триггер: %s",
 			aimDiag.total, aimDiag.inDistance, aimDiag.inFov, aimDiag.passed,
 			methodText, aimDiag.method, blockedText, testText, mouseText, fireText, triggerText
 		)
@@ -2485,6 +3707,7 @@ RunService:BindToRenderStep(AIM_BIND_NAME, Enum.RenderPriority.Last.Value, funct
 	-- 0) Запуск проверки камеры по кнопке
 	if cameraTestRequested then
 		cameraTestRequested = false
+		releaseScriptableCamera(cam)
 		cameraTestActive = true
 		cameraTestStart = os.clock()
 		cameraTestBase = cam.CFrame
@@ -2584,10 +3807,12 @@ RunService:BindToRenderStep(AIM_BIND_NAME, Enum.RenderPriority.Last.Value, funct
 		aimDiag.method = "выключен"
 		currentAimTarget = nil
 		pendingAimCF = nil
+		releaseScriptableCamera(cam)
 	elseif not CONFIG.aimAlways and not isAimHeld() then
 		aimDiag.method = "ожидание кнопки"
 		currentAimTarget = nil
 		pendingAimCF = nil
+		releaseScriptableCamera(cam)
 	else
 		local target = findBestTarget(
 			cam,
@@ -2603,7 +3828,11 @@ RunService:BindToRenderStep(AIM_BIND_NAME, Enum.RenderPriority.Last.Value, funct
 			aimDiag.method = "нет цели"
 			currentAimTarget = nil
 			pendingAimCF = nil
+			if scriptableActive and os.clock() - lastAimTargetTime > 0.3 then
+				releaseScriptableCamera(cam)
+			end
 		else
+			lastAimTargetTime = os.clock()
 			currentAimTarget = target.name
 			local aimPoint = getAimPoint(target.part)
 			local viewport = cam.ViewportSize
@@ -2615,11 +3844,11 @@ RunService:BindToRenderStep(AIM_BIND_NAME, Enum.RenderPriority.Last.Value, funct
 			local usedText = nil
 
 			if method == "mouse" then
-				if aimMouseFn then
+				if hasMouseDelta() then
 					doMouse = true
 					usedText = "мышь"
 				else
-					-- mousemoverel нет — используем камеру, чтобы аим не пропадал
+					-- нет эмуляции мыши — используем камеру, чтобы аим не пропадал
 					doCamera = true
 					usedText = "камера (мышь недоступна)"
 				end
@@ -2627,17 +3856,18 @@ RunService:BindToRenderStep(AIM_BIND_NAME, Enum.RenderPriority.Last.Value, funct
 				doBody = true
 				usedText = "тело"
 			elseif method == "camera" then
+				releaseScriptableCamera(cam)
 				doCamera = true
 				usedText = "камера"
-			else
-				-- auto: камера (приоритет Last) + мышь, если игра сбрасывает камеру.
-				-- Тело автоматически НЕ крутим: в шутерах это ломает управление
-				-- и выглядит как «залипший» аимбот.
-				doCamera = true
-				if blocked and aimMouseFn then
-					doMouse = true
-					usedText = "камера + мышь"
+			elseif method == "auto" or method == "scriptable" then
+				-- Scriptable-камера: игра больше не может перезаписать наш
+				-- CFrame (Rivals и подобные). Камера следует за корпусом
+				-- через сохранённое смещение, взгляд направлен на цель.
+				if activateScriptableCamera(cam) then
+					doCamera = true
+					usedText = "scriptable"
 				else
+					doCamera = true
 					usedText = "камера"
 				end
 			end
@@ -2651,12 +3881,24 @@ RunService:BindToRenderStep(AIM_BIND_NAME, Enum.RenderPriority.Last.Value, funct
 			-- Для мыши считаем смещение ДО поворота камеры (важно, если игра
 			-- сбрасывает нашу камеру: тогда мышь двигает настоящую камеру игры).
 			local mouseScreenPoint = nil
-			if doMouse and aimMouseFn then
+			if doMouse then
 				mouseScreenPoint = cam:WorldToViewportPoint(aimPoint)
 			end
 
 			if doCamera then
 				local camPos = cam.CFrame.Position
+				if scriptableActive then
+					local root = getLocalRoot()
+					if root and scriptableOffset then
+						local okBase, basePos = pcall(function()
+							return root.Position + scriptableOffset
+						end)
+						if okBase and basePos then
+							camPos = basePos
+							cam.CFrame = CFrame.new(camPos) * cam.CFrame.Rotation
+						end
+					end
+				end
 				if (aimPoint - camPos).Magnitude > 0.05 then
 					local desired = CFrame.lookAt(camPos, aimPoint)
 					local alpha = math.clamp(CONFIG.aimSmoothness / 20, 0.02, 1)
@@ -2669,14 +3911,14 @@ RunService:BindToRenderStep(AIM_BIND_NAME, Enum.RenderPriority.Last.Value, funct
 				end
 			end
 
-			if doMouse and aimMouseFn and mouseScreenPoint and mouseScreenPoint.Z > 0 then
+			if doMouse and mouseScreenPoint and mouseScreenPoint.Z > 0 then
 				local dx = mouseScreenPoint.X - center.X
 				local dy = mouseScreenPoint.Y - center.Y
 				local gain = math.clamp(CONFIG.aimSmoothness / 20, 0.05, 1) * 0.55
 				-- ограничиваем шаг, чтобы камеру не дёргало на телефоне
 				dx = math.clamp(dx * gain, -250, 250)
 				dy = math.clamp(dy * gain, -250, 250)
-				pcall(aimMouseFn, dx, dy)
+				sendMouseDelta(dx, dy)
 			end
 
 			if doBody then
@@ -2714,7 +3956,7 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
 		return
 	end
 	if input.KeyCode == CONFIG.menuKey then
-		menu.Visible = not menu.Visible
+		setMenuVisible(not menu.Visible)
 	end
 end)
 
@@ -2737,10 +3979,11 @@ task.spawn(function()
 
 	progressFill.Size = UDim2.new(1, 0, 1, 0)
 	percentLabel.Text = "100%"
+	loadStatus.Text = "Готово"
 	task.wait(0.25)
 
 	menuGui.Enabled = true
-	menu.Visible = true
+	setMenuVisible(true)
 
 	local fade = TweenService:Create(
 		loader,
