@@ -1,5 +1,7 @@
 --[[
     AIMBOT + ESP + CHAMS + MENU + LOADING SCREEN + MOBILE BINDS (LocalScript)
+    v7.1 — триггер по прицелу без поломки джойстика, исправлены чужие/свои
+           цели в ESP/чамсах, режимы скорости аима.
     v7.0 — Scriptable-камера для Rivals, триггер через все способы ввода,
            ESP сквозь стены, чамы Highlight + 3D-боксы, премиум-меню и 3D-кристалл.
 
@@ -87,7 +89,8 @@ local CONFIG = {
 	aimMethod = "auto", -- "auto" | "scriptable" | "camera" | "mouse" | "body"
 	aimFovCircle = true,
 	aimFov = 450, -- радиус в пикселях экрана; 450 покрывает большую часть телефона
-	aimSmoothness = 12, -- 2..20 (больше = быстрее)
+	aimSpeed = "high", -- "verylow" | "low" | "medium" | "high" | "max"
+	aimSmoothness = 12, -- оставлено для совместимости
 	aimDistance = 3000,
 	aimPrediction = 0, -- 0..100
 
@@ -97,7 +100,7 @@ local CONFIG = {
 	triggerTeamCheck = false,
 	triggerVisible = false, -- стрелять только когда цель не за стеной
 	triggerMode = "auto", -- "auto" | "mouse" | "vim" | "touch" | "virtualuser" | "activate"
-	triggerFov = 90, -- радиус вокруг прицела в пикселях
+	triggerFov = 14, -- радиус вокруг центра прицела в пикселях (стрельба по прицелу)
 	triggerDistance = 1500,
 	triggerCooldown = 110, -- мс между выстрелами
 
@@ -417,7 +420,7 @@ create("TextLabel", {
 	Position = UDim2.fromScale(0.5, 0.532),
 	Size = UDim2.fromOffset(380, 22),
 	Font = Enum.Font.GothamBold,
-	Text = "P R I V A T E   S U I T E   •   v 7 . 0",
+	Text = "P R I V A T E   S U I T E   •   v 7 . 1",
 	TextSize = 10,
 	TextColor3 = COLORS.muted,
 })
@@ -855,7 +858,7 @@ create("TextLabel", {
 	Position = UDim2.fromOffset(57, 33),
 	Size = UDim2.fromOffset(300, 14),
 	Font = Enum.Font.GothamMedium,
-	Text = "P R I V A T E   S U I T E   •   v 7 . 0",
+	Text = "P R I V A T E   S U I T E   •   v 7 . 1",
 	TextSize = 8,
 	TextColor3 = COLORS.muted,
 	TextXAlignment = Enum.TextXAlignment.Left,
@@ -1618,7 +1621,13 @@ addToggle(aimPage, "Только в зоне видимости", "aimVisibleChe
 addSection(aimPage, "НАВЕДЕНИЕ")
 addToggle(aimPage, "FOV круг", "aimFovCircle", "FOV", true)
 addSlider(aimPage, "FOV (радиус)", 40, 3000, "aimFov", " px")
-addSlider(aimPage, "Скорость аима", 2, 20, "aimSmoothness", "")
+addSelector(aimPage, "Скорость аима", "aimSpeed", {
+	{ value = "verylow", text = "Очень низкая" },
+	{ value = "low", text = "Низкая" },
+	{ value = "medium", text = "Средняя" },
+	{ value = "high", text = "Высокая" },
+	{ value = "max", text = "Максимальная" },
+})
 addSlider(aimPage, "Дистанция аима", 50, 8000, "aimDistance", " м")
 addSlider(aimPage, "Упреждение", 0, 100, "aimPrediction", "%")
 
@@ -1635,7 +1644,7 @@ addSelector(aimPage, "Способ выстрела", "triggerMode", {
 	{ value = "virtualuser", text = "VirtualUser" },
 	{ value = "activate", text = "Tool:Activate" },
 })
-addSlider(aimPage, "FOV триггера", 10, 600, "triggerFov", " px")
+addSlider(aimPage, "Радиус прицела (триггер)", 2, 80, "triggerFov", " px")
 addSlider(aimPage, "Дистанция триггера", 50, 4000, "triggerDistance", " м")
 addSlider(aimPage, "Задержка выстрела", 40, 500, "triggerCooldown", " мс")
 
@@ -1720,9 +1729,9 @@ finishPage(chamsPage)
 local helpPage = newPage()
 addSection(helpPage, "КАК ПОЛЬЗОВАТЬСЯ")
 addHint(helpPage, "АИМБОТ: включи «Аимбот» во вкладке АИМ. «Аим всегда» уже включён — наведение работает без удержания кнопок. В режиме «Авто» скрипт сам переводит камеру в Scriptable и удерживает CFrame, поэтому аим работает даже в играх со своей камерой (Rivals и подобных).", 72)
-addHint(helpPage, "ТРИГГЕР БОТ: включи «Триггер бот» — выстрел произойдёт, когда цель окажется в FOV триггера. «Авто» пробует все способы: mouse1click, VIM-клик, Touch по мобильной кнопке огня, VirtualUser и Tool:Activate. Если не стреляет — увеличь FOV/дистанцию и посмотри строку «Триггер» в диагностике.", 76)
+addHint(helpPage, "ТРИГГЕР БОТ: стреляет только когда противник реально под прицелом (в радиусе «Радиус прицела», по умолчанию 14 px от центра). «Авто» использует мышь executor'а, VIM-клик, VirtualUser/VirtualInput и Tool:Activate — без тач-касаний, чтобы не ломать джойстик. Если на телефоне не стреляет, попробуй режим Touch.", 76)
 addHint(helpPage, "ЕСЛИ АИМ НЕ РАБОТАЕТ: 1) открой диагностику внизу вкладки АИМ — там видно количество целей, метод, доступные способы ввода и статус триггера; 2) выбери метод «Scriptable (фикс камеры)»; 3) нажми «Проверка камеры»; 4) увеличь FOV и дистанцию; 5) в пустом плейсе без игроков и NPC цели нет.", 82)
-addHint(helpPage, "МЕТОДЫ АИМА: «Авто» — Scriptable-камера для игр с собственной камерой; «Scriptable» — принудительно; «Камера» — обычный CFrame; «Мышь» — эмуляция движения мыши; «Тело» — поворот персонажа. Мёртвые тела, трупы, тряпки и отдельные куски тел игнорируются.", 72)
+addHint(helpPage, "МЕТОДЫ АИМА: «Авто» — Scriptable-камера для игр с собственной камерой; «Scriptable» — принудительно; «Камера» — обычный CFrame; «Мышь» — эмуляция движения мыши; «Тело» — поворот персонажа. Скорость аима выбирается режимом: Очень низкая / Низкая / Средняя / Высокая / Максимальная.", 72)
 addHint(helpPage, "ESP: рисует боксы, имена, здоровье, дистанцию и трассеры поверх игры. По умолчанию видно сквозь стены; «Только в зоне видимости» скрывает цели за укрытиями. Работает для игроков и NPC.", 54)
 addHint(helpPage, "ЧАМСЫ: включи «Чамы». Для проверки в одиночной игре включи «Чамы на себя». «Сквозь стены» делает подсветку видимой через препятствия, «3D-боксы» — резервный слой, если Highlight не отображается.", 54)
 addHint(helpPage, "БИНДЫ: нажми «БИНД» в строке функции — появится круглая кнопка. Тап — вкл/выкл, перетаскивание — переместить. Фиолетовый кристалл в правом верхнем углу открывает и сворачивает меню.", 54)
@@ -1963,7 +1972,7 @@ create("TextLabel", {
 	Position = UDim2.fromOffset(18, 0),
 	Size = UDim2.new(1, -290, 1, 0),
 	Font = Enum.Font.GothamBold,
-	Text = "AIMBOT SUITE  •  v7.0",
+	Text = "AIMBOT SUITE  •  v7.1",
 	TextSize = 8,
 	TextColor3 = COLORS.muted2,
 	TextXAlignment = Enum.TextXAlignment.Left,
@@ -2095,6 +2104,74 @@ local deadTargets = {} -- [character] = os.clock() + 5 (чёрный списо�
 
 local function normalizeName(name)
 	return tostring(name or ""):lower():gsub("[%s_%-]", "")
+end
+
+-- Модели, которые принадлежат локальному игроку/камере (viewmodel оружия,
+-- руки от первого лица, клон собственного персонажа). Их нельзя показывать
+-- в ESP/чамсах и брать в цели.
+local function isViewmodelLike(model)
+	if not model then
+		return false
+	end
+	local n = normalizeName(model.Name)
+	for _, kw in ipairs({ "viewmodel", "firstperson", "fparms", "fphands", "armsmodel", "hands", "weaponmodel" }) do
+		if string.find(n, kw, 1, true) then
+			return true
+		end
+	end
+	local parent = model.Parent
+	while parent and parent ~= Workspace and parent ~= game do
+		local pn = normalizeName(parent.Name)
+		if string.find(pn, "viewmodel", 1, true) or string.find(pn, "firstperson", 1, true) then
+			return true
+		end
+		parent = parent.Parent
+	end
+	return false
+end
+
+local function isLocalOwned(character)
+	if not character then
+		return false
+	end
+	local localChar = player.Character
+	if localChar and localChar ~= character then
+		local ok1, a = pcall(function()
+			return character:IsDescendantOf(localChar)
+		end)
+		local ok2, b = pcall(function()
+			return localChar:IsDescendantOf(character)
+		end)
+		if (ok1 and a) or (ok2 and b) then
+			return true
+		end
+	end
+	if localChar and character == localChar then
+		return true
+	end
+	local cam = Workspace.CurrentCamera
+	if cam then
+		local ok, d = pcall(function()
+			return character == cam or character:IsDescendantOf(cam)
+		end)
+		if ok and d then
+			return true
+		end
+	end
+	local okP, who = pcall(function()
+		return Players:GetPlayerFromCharacter(character)
+	end)
+	if okP and who == player then
+		return true
+	end
+	if isViewmodelLike(character) then
+		return true
+	end
+	local n = normalizeName(character.Name)
+	if n ~= "" and (n == normalizeName(player.Name) or n == normalizeName(player.DisplayName)) then
+		return true
+	end
+	return false
 end
 
 local function isDeadLikeName(name, isPlayer)
@@ -2237,6 +2314,9 @@ local function isNpcModel(obj)
 	if not obj or not obj:IsA("Model") or not obj.Parent then
 		return false
 	end
+	if isLocalOwned(obj) or isViewmodelLike(obj) then
+		return false
+	end
 	if obj == player.Character or Players:GetPlayerFromCharacter(obj) then
 		return false
 	end
@@ -2325,6 +2405,9 @@ local function collectTargets(includePlayers, includeNpcs, ignoreTeam)
 
 	local function addCharacter(character, otherPlayer)
 		if not character or not character.Parent or seen[character] or character == player.Character then
+			return
+		end
+		if isLocalOwned(character) then
 			return
 		end
 		if otherPlayer and otherPlayer.Character ~= character then
@@ -2562,9 +2645,17 @@ local function updateESP(cam)
 			end
 
 			local visible = (not CONFIG.espVisible) or isVisible(camPos, root, character)
-			if dist <= CONFIG.espDistance and visible then
-				local rootSp = cam:WorldToViewportPoint(root.Position)
+			local rootSp = cam:WorldToViewportPoint(root.Position)
+			-- не рисуем свой viewmodel/себя, цели вплотную к камере и позади неё
+			if dist <= CONFIG.espDistance and dist >= 1.5 and visible and rootSp.Z > 0.05 and not isLocalOwned(character) then
 				local cf, size = character:GetBoundingBox()
+				-- страховка от гигантского bounding box (например, из-за
+				-- детали оружия/аксессуара в модели)
+				size = Vector3.new(
+					math.clamp(size.X, 1, 30),
+					math.clamp(size.Y, 1, 30),
+					math.clamp(size.Z, 1, 30)
+				)
 				local half = size * 0.5
 				local corners = {
 					cf * Vector3.new(-half.X, -half.Y, -half.Z),
@@ -2586,7 +2677,7 @@ local function updateESP(cam)
 				-- проецируется за камеру/за экран.
 				for i = 1, 8 do
 					local sp = cam:WorldToViewportPoint(corners[i])
-					if sp.Z > 0 then
+					if sp.Z > 0.15 then
 						projected = projected + 1
 						minX = math.min(minX, sp.X)
 						maxX = math.max(maxX, sp.X)
@@ -2612,7 +2703,10 @@ local function updateESP(cam)
 				local width = maxX - minX
 				local height = maxY - minY
 
-				if onScreenPartially and width >= 2 and height >= 2 then
+				-- не даём одному боксу перекрыть почти весь экран
+				local notGiant = width <= viewport.X * 0.85 and height <= viewport.Y * 0.95
+
+				if onScreenPartially and notGiant and width >= 2 and height >= 2 then
 					used = used + 1
 					if not espPool[used] then
 						espPool[used] = newESPObject()
@@ -2770,8 +2864,11 @@ local function updateChams(cam)
 			return CHAMS_COLORS[CONFIG.chamsColor] or CHAMS_COLORS.purple
 		end
 
-		local function showCharacter(character, color)
+		local function showCharacter(character, color, allowLocal)
 			if not character or not character.Parent then
+				return
+			end
+			if not allowLocal and isLocalOwned(character) then
 				return
 			end
 			local fill = math.clamp(CONFIG.chamsFill / 100, 0, 1)
@@ -2861,7 +2958,7 @@ local function updateChams(cam)
 
 		for _, target in ipairs(collectTargets(CONFIG.chamsPlayers, CONFIG.chamsNpcs, CONFIG.chamsIgnoreTeam)) do
 			if (target.root.Position - camPos).Magnitude <= CONFIG.chamsDistance then
-				showCharacter(target.character, getColor(target.teamColor))
+				showCharacter(target.character, getColor(target.teamColor), false)
 			end
 		end
 
@@ -2870,7 +2967,7 @@ local function updateChams(cam)
 			local character = player.Character
 			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 			if character and humanoid and humanoid.Health > 0 then
-				showCharacter(character, getColor(player.TeamColor.Color))
+				showCharacter(character, getColor(player.TeamColor.Color), true)
 			end
 		end
 	end
@@ -2893,6 +2990,18 @@ end
 --------------------------------------------------------------------------------
 -- ЛОГИКА АИМБОТА
 --------------------------------------------------------------------------------
+
+local AIM_SPEED_ALPHA = {
+	verylow = 0.12,
+	low = 0.24,
+	medium = 0.42,
+	high = 0.62,
+	max = 0.9,
+}
+
+local function getAimAlpha()
+	return AIM_SPEED_ALPHA[CONFIG.aimSpeed] or 0.62
+end
 
 local function isAimHeld()
 	if typeof(CONFIG.aimKey) ~= "EnumItem" then
@@ -3464,12 +3573,23 @@ local function clickVirtualInput(pos)
 		local ok2 = pcall(virtualInputClickFn, virtualInput, pos, Enum.UserInputType.MouseButton1, false, 0)
 		sent = sent or ok1 or ok2
 	end
-	if not sent and virtualInputTouchFn then
-		local ok1 = pcall(virtualInputTouchFn, virtualInput, 1, Enum.UserInputState.Begin, pos)
-		local ok2 = pcall(virtualInputTouchFn, virtualInput, 1, Enum.UserInputState.End, pos)
-		sent = sent or ok1 or ok2
-	end
 	return sent
+end
+
+local TOUCH_INJECT_ID = 97
+
+local function clickVirtualInputTouch(pos)
+	if not virtualInput or not virtualInputTouchFn then
+		return false
+	end
+	local ok1 = pcall(virtualInputTouchFn, virtualInput, TOUCH_INJECT_ID, Enum.UserInputState.Begin, pos)
+	if ok1 then
+		task.delay(0.03, function()
+			pcall(virtualInputTouchFn, virtualInput, TOUCH_INJECT_ID, Enum.UserInputState.End, pos)
+		end)
+		return true
+	end
+	return false
 end
 
 local touchButtonCache = nil
@@ -3519,18 +3639,18 @@ local function clickTouch()
 		touchPos = btn.AbsolutePosition + btn.AbsoluteSize * 0.5
 	end
 	if vimTouchFn then
-		local ok1 = pcall(vimTouchFn, VIM, 1, Enum.UserInputState.Begin, touchPos.X, touchPos.Y)
+		local ok1 = pcall(vimTouchFn, VIM, TOUCH_INJECT_ID, Enum.UserInputState.Begin, touchPos.X, touchPos.Y)
 		if ok1 then
-			pcall(vimTouchFn, VIM, 1, Enum.UserInputState.End, touchPos.X, touchPos.Y)
+			-- отпускаем отдельным касанием с уникальным id, чтобы не
+			-- конфликтовать с пальцем на джойстике
+			task.delay(0.03, function()
+				pcall(vimTouchFn, VIM, TOUCH_INJECT_ID, Enum.UserInputState.End, touchPos.X, touchPos.Y)
+			end)
 			return true
 		end
 	end
-	if virtualInputTouchFn then
-		local ok1 = pcall(virtualInputTouchFn, virtualInput, 1, Enum.UserInputState.Begin, touchPos)
-		if ok1 then
-			pcall(virtualInputTouchFn, virtualInput, 1, Enum.UserInputState.End, touchPos)
-			return true
-		end
+	if clickVirtualInputTouch(touchPos) then
+		return true
 	end
 	return false
 end
@@ -3557,18 +3677,14 @@ local function fireByMode(mode, pos)
 		end
 		return nil
 	end
-	-- auto: пробуем все доступные способы ввода за один вызов. Лишние
-	-- клики в одном кадре игра обычно игнорирует по скорострельности,
-	-- зато хотя бы один способ гарантированно сработает на телефоне/ПК.
+	-- auto: только «мышиные» способы, без тач-инъекций — они перехватывают
+	-- касания и ломают джойстик на телефоне. Touch остаётся отдельным режимом.
 	local used = {}
 	if clickExecutor() then
 		table.insert(used, "мышь")
 	end
 	if clickVim(pos) then
 		table.insert(used, "VIM")
-	end
-	if UserInputService.TouchEnabled and clickTouch() then
-		table.insert(used, "Touch")
 	end
 	if clickVirtualUser(pos) then
 		table.insert(used, "VU")
@@ -3585,6 +3701,57 @@ local function fireByMode(mode, pos)
 		return table.concat(used, "+")
 	end
 	return nil
+end
+
+-- Триггер стреляет только когда противник реально под прицелом:
+-- проверяем близость к центру экрана любой видимой части тела.
+local function findTriggerTarget(cam, includeNpcs, ignoreTeam, radius, maxDistance, visibleCheck)
+	local viewport = cam.ViewportSize
+	local center = Vector2.new(viewport.X / 2, viewport.Y / 2)
+	local camPos = cam.CFrame.Position
+	local best = nil
+	local bestScreenDist = math.huge
+
+	for _, t in ipairs(collectTargets(true, includeNpcs, ignoreTeam)) do
+		local character = t.character
+		if (t.root.Position - camPos).Magnitude <= maxDistance then
+			local minDist = math.huge
+			local bestPart = nil
+			local rootSp = cam:WorldToViewportPoint(t.root.Position)
+			if rootSp.Z > 0 then
+				for _, desc in ipairs(character:GetDescendants()) do
+					if desc:IsA("BasePart") and desc.Transparency < 0.95 and desc.Size.Magnitude > 0.1 then
+						local sp = cam:WorldToViewportPoint(desc.Position)
+						if sp.Z > 0 then
+							local d2 = (Vector2.new(sp.X, sp.Y) - center).Magnitude
+							if d2 < minDist then
+								minDist = d2
+								bestPart = desc
+							end
+						end
+					end
+				end
+			end
+			if bestPart and minDist <= radius then
+				if (not visibleCheck) or isVisible(camPos, bestPart, character) then
+					if minDist < bestScreenDist then
+						bestScreenDist = minDist
+						best = {
+							part = bestPart,
+							character = character,
+							humanoid = t.humanoid,
+							name = t.name,
+							score = minDist,
+							isPlayer = t.isPlayer,
+							player = t.player,
+						}
+					end
+				end
+			end
+		end
+	end
+
+	return best
 end
 
 local function updateTriggerBot(cam)
@@ -3623,15 +3790,13 @@ local function updateTriggerBot(cam)
 		end
 	end
 
-	local target = findBestTarget(
+	local target = findTriggerTarget(
 		cam,
 		CONFIG.triggerNpcs,
 		CONFIG.triggerTeamCheck,
 		CONFIG.triggerFov,
 		CONFIG.triggerDistance,
-		CONFIG.triggerVisible,
-		"fov",
-		nil
+		CONFIG.triggerVisible
 	)
 	if not target then
 		triggerDiag.state = "нет цели"
@@ -3901,7 +4066,7 @@ RunService:BindToRenderStep(AIM_BIND_NAME, Enum.RenderPriority.Last.Value, funct
 				end
 				if (aimPoint - camPos).Magnitude > 0.05 then
 					local desired = CFrame.lookAt(camPos, aimPoint)
-					local alpha = math.clamp(CONFIG.aimSmoothness / 20, 0.02, 1)
+					local alpha = math.clamp(getAimAlpha(), 0.02, 1)
 					local newCF = cam.CFrame:Lerp(desired, alpha)
 					cam.CFrame = newCF
 					lastAimLook = newCF.LookVector
@@ -3914,7 +4079,7 @@ RunService:BindToRenderStep(AIM_BIND_NAME, Enum.RenderPriority.Last.Value, funct
 			if doMouse and mouseScreenPoint and mouseScreenPoint.Z > 0 then
 				local dx = mouseScreenPoint.X - center.X
 				local dy = mouseScreenPoint.Y - center.Y
-				local gain = math.clamp(CONFIG.aimSmoothness / 20, 0.05, 1) * 0.55
+				local gain = math.clamp(getAimAlpha(), 0.05, 1) * 0.55
 				-- ограничиваем шаг, чтобы камеру не дёргало на телефоне
 				dx = math.clamp(dx * gain, -250, 250)
 				dy = math.clamp(dy * gain, -250, 250)
